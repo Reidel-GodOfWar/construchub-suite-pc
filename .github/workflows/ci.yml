@@ -1,0 +1,54 @@
+# =============================================================================
+# CI — Higiene del repositorio (fase PC-F-A)
+# =============================================================================
+# Flujo continuo del repo construchub-suite-pc. En esta fase (solo
+# documentación y plan) valida: documentación viva, estructura, secretos y
+# convención de commits (directrices 3-8 de AGENTS.md).
+#
+# El plan maestro agrega jobs por fase: en PC-F-B se suman los de TS/Rust
+# (lint, typecheck, test, build) y en PC-F-F el empaquetado (release.yml).
+# Cada adición se hace por PR con su sección del plan.
+#
+# Los nombres de los jobs son estables a propósito: la protección de `main`
+# los exige como checks obligatorios.
+name: CI
+
+on:
+  push:
+    branches: [main, develop, 'fase/**', 'release/**', 'hotfix/**']
+  pull_request:
+    branches: [main, develop]
+
+jobs:
+  # Valida documentación viva (directriz 4-5), estructura del repo y que
+  # ningún secreto haya entrado (directriz 2).
+  higiene:
+    name: higiene
+    runs-on: ubuntu-latest
+    steps:
+      - name: Clonar el repositorio
+        uses: actions/checkout@v4
+      - name: Preparar Node 26 (motor del workspace de la suite)
+        uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - name: Documentación viva (README/CHANGELOG/bitácora/ADRs)
+        run: node scripts/ci/higiene.mjs documentacion
+      - name: Estructura del repo (pin, licencia, workflows, carpetas)
+        run: node scripts/ci/higiene.mjs estructura
+      - name: Escaneo de secretos y credenciales
+        run: node scripts/ci/higiene.mjs secretos
+
+  # Valida la convención de commits en español (AGENTS.md §4-3).
+  commits:
+    name: commits
+    runs-on: ubuntu-latest
+    steps:
+      - name: Clonar el repositorio
+        uses: actions/checkout@v4
+      - name: Preparar Node 26
+        uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - name: Convención de commits
+        run: node scripts/ci/higiene.mjs commits

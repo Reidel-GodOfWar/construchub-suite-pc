@@ -1,0 +1,26 @@
+# Dependabot — actualizaciones de dependencias (directriz 3 de AGENTS.md:
+# automatización en cuantas superficies sea necesario).
+# El Cargo.toml llega con PC-F-C (cáscara Tauri); npm raíz con PC-F-B.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    commit-message:
+      prefix: "chore"
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    commit-message:
+      prefix: "chore"
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    commit-message:
+      prefix: "chore"

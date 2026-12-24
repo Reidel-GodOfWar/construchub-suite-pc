@@ -1,0 +1,9 @@
+{
+  "$schema": "./docs/adr/ADR-0004-fuente-unica-logica.md#esquema-del-pin",
+  "repo": "https://github.com/ReidelAlcantara/construchub-suite.git",
+  "sha": "995a8e4525db633e8fa5970b06bce48c6b44192c",
+  "rama": "main",
+  "fecha_pin": "2026-12-24",
+  "descripcion": "HEAD de main analizado en la investigación PC-F-0: «fix: el botón Siguiente del wizard de primer uso…» (sesión 39). Incluye plataforma 0.6.3, construchub 1.44.6, esquemas consolidados y vistas puente refrescables.",
+  "nota": "Este archivo es la ÚNICA referencia del código del monorepo original que consume esta versión (ADR-0004). Actualizarlo es una decisión de fase, no de commit: se hace en la ventana de actualización del pin (PC-F-G.4) o cuando el orquestador lo apruebe."
+}

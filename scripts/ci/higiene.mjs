@@ -1,0 +1,248 @@
+#!/usr/bin/env node
+// =============================================================================
+// HIGIENE DEL REPO — Validaciones de CI para construchub-suite-pc (PC-F-A.2)
+// =============================================================================
+// Sin dependencias externas a propósito: la CI de esta fase debe poder correr
+// en cualquier runner con Node 26 y sin instalación. Cada modo es un paso de
+// la CI (workflow `ci.yml`):
+//
+//   documentacion  Directrices 4-6 de AGENTS.md: archivos vivos al día,
+//                  links rotos, títulos de docs y puntero ESTADO-ACTUAL.
+//   estructura     Directrices 3/8: pin del original, licencia, workflows,
+//                  carpetas canónicas y mecanismo §0 de AGENTS.md.
+//   secretos       Directriz 2: patrones de credenciales en archivos
+//                  rastreados (tokens, connection strings, claves privadas).
+//   commits        AGENTS.md §4-3: Conventional Commits en español +
+//                  coautoría del agente (los «Merge …» de GitHub se eximen).
+// =============================================================================
+import { execFileSync } from 'node:child_process'
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
+import { join, dirname, resolve } from 'node:path'
+
+// ---------- utilidades compartidas -------------------------------------------
+
+/** Sale con código 1 imprimiendo la lista de problemas en español. */
+function fallar(problemas) {
+  if (problemas.length === 0) return console.log('  · sin problemas')
+  for (const p of problemas) console.error(`  ✗ ${p}`)
+  process.exit(1)
+}
+
+/** Lista de archivos rastreados por git (texto plano de una sola vez). */
+function archivosRastreados() {
+  return execFileSync('git', ['ls-files'], { encoding: 'utf8' })
+    .split('\n')
+    .filter(Boolean)
+}
+
+/** ¿La ruta es un directorio? Con try por si desapareció entre listados. */
+function esDirectorio(ruta) {
+  try { return statSync(ruta).isDirectory() } catch { return false }
+}
+
+/** Lee un archivo como texto; devuelve null si no se puede (binario, etc.). */
+function leerTexto(ruta) {
+  try { return readFileSync(ruta, 'utf8') } catch { return null }
+}
+
+/** Itera recursivamente los .md del repo (excluye dependencias y vendor). */
+function archivosMarkdown() {
+  const resultados = []
+  const excluir = new Set(['node_modules', '.vendor', 'vendor', '.git', 'target'])
+  function caminar(dir) {
+    for (const entrada of readdirSync(dir)) {
+      if (excluir.has(entrada)) continue
+      const ruta = join(dir, entrada)
+      if (esDirectorio(ruta)) caminar(ruta)
+      else if (entrada.endsWith('.md')) resultados.push(ruta)
+    }
+  }
+  caminar('.')
+  return resultados
+}
+
+// ---------- modo: documentacion ----------------------------------------------
+// La documentación es VIVA: si algo de aquí falla, el repo está desalineado
+// con su propio estado (directrices 4, 5 y 6 de AGENTS.md).
+function validarDocumentacion() {
+  const problemas = []
+  const requeridos = [
+    'AGENTS.md', 'README.md', 'CHANGELOG.md', 'LICENSE',
+    'docs/README.md', 'docs/planificacion/Plan-Maestro.md',
+    'docs/bitacora/ESTADO-ACTUAL.md',
+  ]
+  for (const archivo of requeridos) {
+    if (!existsSync(archivo)) problemas.push(`falta el archivo vivo: ${archivo}`)
+  }
+  if (problemas.length) return fallar(problemas)
+
+  // CHANGELOG: al menos una sección de versión con contenido (directriz 5).
+  const changelog = leerTexto('CHANGELOG.md') ?? ''
+  if (!/## \[(Sin publicar|v?\d+\.\d+\.\d+)/.test(changelog)) {
+    problemas.push('CHANGELOG.md sin sección de versión («## [X.Y.Z]» o «## [Sin publicar]»)')
+  }
+  if (!/^### /m.test(changelog)) {
+    problemas.push('CHANGELOG.md sin entradas (### Agregado/Cambiado/Corregido…)')
+  }
+
+  // ESTADO-ACTUAL: debe llevar el puntero vivo de «dónde continuar» (§0).
+  const estado = leerTexto('docs/bitacora/ESTADO-ACTUAL.md') ?? ''
+  if (!estado.includes('PRÓXIMA SECCIÓN')) {
+    problemas.push('ESTADO-ACTUAL.md sin el marcador «PRÓXIMA SECCIÓN» (mecanismo §0 de AGENTS.md)')
+  }
+  if (!/Fase PC-F-[A-G]/.test(estado)) {
+    problemas.push('ESTADO-ACTUAL.md no declara la fase vigente (PC-F-X)')
+  }
+
+  // Links relativos de todos los .md: un link roto es documentación muerta.
+  const md = archivosMarkdown()
+  for (const archivo of md) {
+    const texto = leerTexto(archivo) ?? ''
+    const patron = /\[([^\]]+)\]\(([^)]+)\)/g
+    let coincide
+    while ((coincide = patron.exec(texto)) !== null) {
+      const destino = coincide[2].trim()
+      if (/^(https?:|mailto:|#)/i.test(destino)) continue // externos y anclas
+      const base = destino.split('#')[0]
+      if (!base) continue // solo ancla interna
+      const absoluta = destino.startsWith('/')
+        ? resolve('.', base.slice(1))
+        : resolve(dirname(archivo), base)
+      if (!existsSync(absoluta)) {
+        problemas.push(`link roto en ${archivo}: [${coincide[1]}](${destino})`)
+      }
+    }
+  }
+
+  // Títulos: todo .md de docs/ abre con «# » (índice legible).
+  for (const archivo of md.filter((a) => a.startsWith('docs/'))) {
+    const texto = leerTexto(archivo) ?? ''
+    const primeraLinea = texto.split('\n').find((l) => l.trim() !== '')
+    if (!primeraLinea?.startsWith('# ')) {
+      problemas.push(`${archivo} no abre con un título «# »`)
+    }
+  }
+  return fallar(problemas)
+}
+
+// ---------- modo: estructura --------------------------------------------------
+// El esqueleto del repo: pin del original (ADR-0004), licencia, carpetas
+// canónicas y workflows (directrices 3, 7 y 8 de AGENTS.md).
+function validarEstructura() {
+  const problemas = []
+
+  // Pin del monorepo original: forma y contenido (ADR-0004).
+  const pin = JSON.parse(leerTexto('suite.pin.json') ?? 'null')
+  if (!pin || typeof pin !== 'object') {
+    problemas.push('suite.pin.json ausente o no es JSON (ADR-0004)')
+  } else {
+    if (!/^https:\/\/github\.com\/.+\.git$/.test(String(pin.repo))) {
+      problemas.push('suite.pin.json.repo no es una URL git de GitHub')
+    }
+    if (!/^[0-9a-f]{40}$/.test(String(pin.sha))) {
+      problemas.push('suite.pin.json.sha no es un SHA-1 completo (40 hex)')
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(pin.fecha_pin))) {
+      problemas.push('suite.pin.json.fecha_pin no es YYYY-MM-DD')
+    }
+    if (!String(pin.descripcion ?? '').trim()) {
+      problemas.push('suite.pin.json sin descripción del punto analizado')
+    }
+  }
+
+  // Licencia MIT (el repo es público con MIT, decisión del propietario).
+  const licencia = leerTexto('LICENSE') ?? ''
+  if (!licencia.includes('MIT License') || !licencia.includes('Reidel')) {
+    problemas.push('LICENSE no es la licencia MIT del propietario')
+  }
+
+  // Workflows y automatización (directriz 3).
+  for (const flujo of ['.github/workflows/ci.yml', '.github/dependabot.yml', '.github/PULL_REQUEST_TEMPLATE.md']) {
+    if (!existsSync(flujo)) problemas.push(`falta ${flujo}`)
+  }
+
+  // Carpetas canónicas de la documentación viva (directriz 4/6).
+  for (const carpeta of ['docs/investigacion', 'docs/planificacion', 'docs/adr', 'docs/bitacora', 'scripts/ci']) {
+    if (!esDirectorio(carpeta)) problemas.push(`falta la carpeta ${carpeta}/`)
+  }
+  if (!archivosMarkdown().some((a) => a.startsWith('docs/bitacora/2026-'))) {
+    problemas.push('no hay bitácora de sesión alguna (directriz 6)')
+  }
+
+  // Mecanismo de continuidad §0 presente en AGENTS.md.
+  const agents = leerTexto('AGENTS.md') ?? ''
+  if (!agents.includes('PARA CONTINUAR SIN PERDER EL HILO')) {
+    problemas.push('AGENTS.md sin el mecanismo de continuidad §0')
+  }
+  if (!agents.includes('Directrices del propietario')) {
+    problemas.push('AGENTS.md sin las directrices del propietario')
+  }
+  return fallar(problemas)
+}
+
+// ---------- modo: secretos ----------------------------------------------------
+// Directriz 2 de AGENTS.md: NADA sensible vive en el repo. Los patrones son
+// deliberadamente genéricos (sin valores reales): buscan FORMAS de credencial.
+const PATRONES_SECRETOS = [
+  [/ghp_[A-Za-z0-9]{20,}/, 'token clásico de GitHub (ghp_…)'],
+  [/github_pat_[A-Za-z0-9_]{20,}/, 'token fino de GitHub (github_pat_…)'],
+  [/gho_[A-Za-z0-9]{20,}/, 'token OAuth de GitHub (gho_…)'],
+  [/napi_[A-Za-z0-9]{20,}/, 'clave de API de Neon (napi_…)'],
+  [/vcp_[A-Za-z0-9]{20,}/, 'token de Vercel (vcp_…)'],
+  [/sk-[A-Za-z0-9]{20,}/, 'clave de API tipo sk-…'],
+  [/AKIA[0-9A-Z]{16}/, 'identificador de clave AWS'],
+  [/-----BEGIN [A-Z ]*PRIVATE KEY-----/, 'clave privada (BEGIN …)'],
+  [/postgres(ql)?:\/\/[^\s`'"]*:[^\s`'"]*@/, 'connection string de PostgreSQL con credencial'],
+  [/password\s*[:=]\s*["'][^"'\n]{6,}["']/i, 'contraseña literal asignada'],
+  [/x-access-token:[A-Za-z0-9_-]{15,}/, 'token de acceso embebido en URL'],
+]
+
+function validarSecretos() {
+  const problemas = []
+  for (const relativa of archivosRastreados()) {
+    // El propio script declara los patrones (no valores): se eximió a sí mismo
+    // en el diseño; los binarios e imágenes no se leen como texto.
+    const texto = leerTexto(relativa)
+    if (texto === null) continue
+    for (const [patron, descripcion] of PATRONES_SECRETOS) {
+      if (patron.test(texto)) {
+        problemas.push(`${relativa}: patrón sospechoso — ${descripcion}`)
+      }
+    }
+  }
+  return fallar(problemas)
+}
+
+// ---------- modo: commits -----------------------------------------------------
+// AGENTS.md §4-3: Conventional Commits en español + coautoría del agente.
+// Los «Merge …» que genera GitHub al fusionar PR se eximen por diseño.
+function validarCommits() {
+  const asunto = execFileSync('git', ['log', '-1', '--pretty=%s'], { encoding: 'utf8' }).trim()
+  const cuerpo = execFileSync('git', ['log', '-1', '--pretty=%b'], { encoding: 'utf8' })
+  const problemas = []
+  if (asunto.startsWith('Merge ')) return fallar(problemas) // fusión de PR: eximido
+  const prefijos = 'feat|fix|docs|chore|refactor|test|build|ci|perf|style'
+  const convencion = new RegExp(`^(${prefijos})(\\([\\wáéíóúñ\\- .]+\\))?: .{3,}`)
+  if (!convencion.test(asunto)) {
+    problemas.push(`el asunto no sigue Conventional Commits en español: «${asunto}»`)
+  }
+  if (!cuerpo.includes('Co-authored-by:')) {
+    problemas.push('el cuerpo del commit no lleva coautoría (Co-authored-by: …)')
+  }
+  return fallar(problemas)
+}
+
+// ---------- despacho ----------------------------------------------------------
+const modos = {
+  documentacion: validarDocumentacion,
+  estructura: validarEstructura,
+  secretos: validarSecretos,
+  commits: validarCommits,
+}
+const solicitado = process.argv[2]
+if (!solicitado || !(solicitado in modos)) {
+  console.error('Uso: node scripts/ci/higiene.mjs <documentacion|estructura|secretos|commits>')
+  process.exit(2)
+}
+console.log(`— higiene/${solicitado} —`)
+modos[solicitado]()
