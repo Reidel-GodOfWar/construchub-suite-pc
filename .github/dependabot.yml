@@ -1,23 +1,14 @@
 # Dependabot — actualizaciones de dependencias (directriz 3 de AGENTS.md:
 # automatización en cuantas superficies sea necesario).
-# El Cargo.toml llega con PC-F-C (cáscara Tauri); npm raíz con PC-F-B.
+#
+# ECOSISTEMAS: solo se declaran los que EXISTEN en el repo. Con manifiestos
+# ausentes, dependabot registra runs fallidos cada semana (ruido en Actions).
+# Se restauran cuando su fase cree los manifiestos:
+#   - npm  → PC-F-B.1 (package.json de los scripts de build)
+#   - cargo → PC-F-C.1 (src-tauri/Cargo.toml de la cáscara)
 version: 2
 updates:
   - package-ecosystem: github-actions
-    directory: /
-    schedule:
-      interval: weekly
-      day: monday
-    commit-message:
-      prefix: "chore"
-  - package-ecosystem: npm
-    directory: /
-    schedule:
-      interval: weekly
-      day: monday
-    commit-message:
-      prefix: "chore"
-  - package-ecosystem: cargo
     directory: /
     schedule:
       interval: weekly
