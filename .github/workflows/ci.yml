@@ -29,7 +29,7 @@ jobs:
       - name: Clonar el repositorio
         uses: actions/checkout@v4
       - name: Preparar Node 26 (motor del workspace de la suite)
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 26
       - name: Documentación viva (README/CHANGELOG/bitácora/ADRs)
@@ -47,7 +47,7 @@ jobs:
       - name: Clonar el repositorio
         uses: actions/checkout@v4
       - name: Preparar Node 26
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 26
       - name: Convención de commits
