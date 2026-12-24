@@ -36,6 +36,11 @@
 B.4 (sidecar) → B.5 (humo offline) — B.3 no depende de B.1/B.2 y puede
 avanzar en paralelo si hay otra sesión disponible.
 
+**Recordatorio de automatización:** al crear los manifiestos, restaurar los
+ecosistemas de dependabot (npm en PC-F-B.1 con `package.json`, cargo en
+PC-F-C.1 con `src-tauri/Cargo.toml`); ver el comentario de
+`.github/dependabot.yml`.
+
 ## Pendientes del orquestador (no bloquean PC-F-B)
 
 | Pendiente | Sección donde se decide | Estado |

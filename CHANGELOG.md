@@ -18,6 +18,12 @@ refleja en la vista «Novedades» de la app (directriz 5 de AGENTS.md).
 
 ## [0.1.0] — 2026-12-24
 
+### Corregido
+- Dependabot limitado a ecosistemas con manifiestos reales (solo
+  `github-actions`): con npm/cargo declarados sin `package.json`/`Cargo.toml`
+  registraba runs fallidos cada semana. Se restauran cuando sus fases creen
+  los manifiestos (npm en PC-F-B.1, cargo en PC-F-C.1).
+
 ### Agregado
 - **Fase PC-F-0 (investigación y planificación) cerrada:**
   - Informe de mapeo completo de la suite original
