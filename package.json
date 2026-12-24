@@ -11,6 +11,8 @@
     "vendor": "node scripts/vendor.mjs",
     "vendor:verificar": "node scripts/vendor.mjs --verificar",
     "build": "node scripts/build.mjs",
-    "humo:standalone": "node scripts/humo-standalone.mjs"
+    "humo:standalone": "node scripts/humo-standalone.mjs",
+    "sidecar": "node sidecar/sidecar.mjs",
+    "prueba:sidecar": "node sidecar/prueba-aceptacion.mjs"
   }
 }

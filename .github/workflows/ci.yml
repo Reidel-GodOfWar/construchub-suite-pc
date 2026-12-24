@@ -8,6 +8,9 @@
 # `build` produce el artefacto standalone versionado por el pin y corre el
 # humo de aceptación: PG efímero del runner + node server.js en 127.0.0.1
 # (criterio de la sección, reproducible en local con los mismos scripts).
+# Desde PC-F-B.4, ese mismo job corre la prueba de aceptación del sidecar:
+# secretos de sesión persistentes al primer arranque, puerto dinámico y
+# guarda de salud sobre /gestion/api/health (el criterio de la sección).
 #
 # El plan maestro agrega jobs por fase: en PC-F-C se suman los de Rust
 # (fmt/clippy) y en PC-F-F el empaquetado (release.yml). Cada adición se
@@ -107,3 +110,9 @@ jobs:
         run: node scripts/build.mjs
       - name: Humo de aceptación (PG efímero + server.js en 127.0.0.1 + sondeos)
         run: node scripts/humo-standalone.mjs
+      # PC-F-B.4 (criterio de aceptación): el sidecar arranca la suite contra
+      # un PG local y /gestion/api/health responde 200; además verifica que
+      # los secretos de sesión se generan al PRIMER arranque, persisten con
+      # permisos de usuario y se reutilizan al reiniciar (directriz 2 y 3).
+      - name: Prueba de aceptación del sidecar (secretos + puerto dinámico + salud)
+        run: node sidecar/prueba-aceptacion.mjs

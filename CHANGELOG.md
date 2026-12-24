@@ -8,6 +8,36 @@ refleja en la vista «Novedades» de la app (directriz 5 de AGENTS.md).
 ## [Sin publicar]
 
 ### Agregado
+- **PC-F-B.4 (sidecar Node) cerrada:**
+  - `sidecar/` — el runtime Node del escritorio, convertido de humo a
+    producto: `sidecar.mjs` (CLI + API programática `arrancarSidecar()`)
+    arranca el artefacto standalone del pin contra una base PostgreSQL local
+    por TCP (URL sin «neon.tech» → rama `PrismaPg` ya existente del
+    original, ADR-0002/0004), con puerto dinámico, `HOSTNAME=127.0.0.1`
+    fijo y guarda de salud con reintentos sobre `/gestion/api/health`.
+  - Secretos de sesión al PRIMER arranque en la configuración local del
+    usuario (`%APPDATA%` en Windows; equivalente por SO en pruebas):
+    `configuracion.mjs` los genera con `crypto.randomBytes(48)`, los
+    persiste con escritura atómica y permisos de solo-lectura del usuario
+    (0600 en POSIX) y los REUTILIZA en cada arranque — jamás en el repo ni
+    en los registros (directriz 2); un archivo dañado falla con mensaje
+    claro en vez de regenerarse en silencio.
+  - Contrato de salida para PC-F-C.2: línea máquina
+    `SIDECAR_LISTO http://127.0.0.1:<puerto>` (grep-able) y códigos de
+    salida 0/1/2 (apagado limpio / fallo de arranque / uso incorrecto) —
+    la cáscara Tauri solo orquesta este proceso, sin saber de Next.js.
+  - Guarda de runtime local: una URL con «neon.tech» se rechaza de entrada
+    (seleccionaría el adaptador HTTP serverless del original y el
+    escritorio dejaría de ser offline; la sync con Neon llega por su propio
+    camino en PC-F-E).
+  - `sidecar/prueba-aceptacion.mjs` — el criterio de la sección,
+    ejecutable: 9 verificaciones (generación/permisos/reutilización/rechazo
+    de secretos + arranque contra PG efímero con migraciones del original +
+    `/gestion/api/health` 200 + cadena Prisma→PG + reinicio con secretos
+    intactos). La CI la corre en el job `build` después del humo de B.2.
+  - `sidecar/README.md` (reglas del módulo y pendientes que conectan:
+    B.3, C.3, D.1), scripts `sidecar`/`prueba:sidecar` en el `package.json`
+    y estructura de AGENTS.md §2 al día (sidecar/ + overlays/).
 - **PC-F-B.2 (build standalone del shell) cerrada:**
   - `scripts/build.mjs`: produce el artefacto standalone de `apps/plataforma`
     desde el vendor pineado — aplica los overlays, corre el install y el

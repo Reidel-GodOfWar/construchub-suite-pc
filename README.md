@@ -52,16 +52,19 @@ El detalle técnico completo está en los
 ## Estado del desarrollo
 
 **Fase PC-F-0 y PC-F-A cerradas; PC-F-B (espique del runtime local) en
-curso: PC-F-B.1 y PC-F-B.2 cerradas.** El vendor del pin (`scripts/vendor.mjs`)
-y el build standalone del shell (`scripts/build.mjs`) producen el artefacto
-versionado por el SHA del pin — `dist/plataforma-standalone-995a8e4525db/`
-con su MANIFEST — aplicando el overlay `plataforma-standalone` y devolviendo
-el vendor prístino. El humo de aceptación lo demostró de punta a punta:
-`node standalone/apps/plataforma/server.js` sirve el shell en `127.0.0.1`
-contra un PostgreSQL efímero local, con la cadena Prisma `PrismaPg` → PG por
-TCP probada (ADR-0002) — todo reproducido por la CI (jobs `vendor` y
-`build`). Sigue el PostgreSQL embebido (B.3), el sidecar Node (B.4) y el
-humo offline (B.5) según el
+curso: PC-F-B.1, B.2 y B.4 cerradas.** El vendor del pin
+(`scripts/vendor.mjs`) y el build standalone del shell (`scripts/build.mjs`)
+producen el artefacto versionado por el SHA del pin —
+`dist/plataforma-standalone-995a8e4525db/` con su MANIFEST — aplicando el
+overlay `plataforma-standalone` y devolviendo el vendor prístino. El humo de
+B.2 demostró el artefacto de punta a punta y **el sidecar Node (`sidecar/`,
+B.4) lo convirtió en producto**: arranca la suite contra una base PostgreSQL
+local con secretos de sesión generados al primer arranque en la
+configuración del usuario (`%APPDATA%`, jamás en el repo), puerto dinámico y
+guarda de salud sobre `/gestion/api/health` — con el contrato
+`SIDECAR_LISTO <url>` que la cáscara Tauri orquestará desde Rust (PC-F-C.2).
+Todo reproducido por la CI (jobs `vendor` y `build`). Sigue el PostgreSQL
+embebido (B.3, en paralelo) y el humo offline end-to-end (B.5) según el
 [Plan Maestro](docs/planificacion/Plan-Maestro.md). El puntero vivo de
 «dónde continuar» está en
 [`docs/bitacora/ESTADO-ACTUAL.md`](docs/bitacora/ESTADO-ACTUAL.md).
