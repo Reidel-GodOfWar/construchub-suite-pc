@@ -5,41 +5,45 @@
 > de la última sesión y la sección indicada del Plan Maestro. Después
 > continúa exactamente donde dice «PRÓXIMA SECCIÓN».
 
-**Última actualización:** 2026-12-24 (sesión 1) · **Bitácora vigente:**
-[`2026-12-24-sesion-1-pc-f-0.md`](2026-12-24-sesion-1-pc-f-0.md)
+**Última actualización:** 2026-12-25 (sesión 2) · **Bitácora vigente:**
+[`2026-12-25-sesion-2-pc-f-b-1.md`](2026-12-25-sesion-2-pc-f-b-1.md)
 
 ## Dónde estamos
 
 - **Fase PC-F-0 (investigación y planificación): CERRADA** — M0 verificado.
-- **Fase PC-F-A (fundaciones del repo): CERRADA** — M1 verificado:
-  estructura, directrices, CI de higiene, dependabot, ramas y protección.
+- **Fase PC-F-A (fundaciones del repo): CERRADA** — M1 verificado.
+- **Fase PC-F-B (espique del runtime local): EN CURSO** — PC-F-B.1 cerrada:
+  `scripts/vendor.mjs` materializa el clon del pin (idempotente, SHA
+  verificado, solo-lectura) y el job `vendor` de la CI lo reproduce; el
+  pin sigue en `995a8e45…` de `suite.pin.json`.
 - Repo público con licencia MIT: `Reidel-GodOfWar/construchub-suite-pc`.
-- Pin del original: `995a8e45…` (2026-12-20) en `suite.pin.json`.
 
-## ▶ PRÓXIMA SECCIÓN: PC-F-B.1 — Vendor por pin
+## ▶ PRÓXIMA SECCIÓN: PC-F-B.2 — Build standalone de apps/plataforma
 
 **Qué hay que hacer** (criterio completo en el
 [Plan Maestro §5](../planificacion/Plan-Maestro.md#5-fase-pc-f-b--espique-del-runtime-local-m2)):
 
-1. Crear la rama `fase/pc-f-b-1-vendor-pin` desde `develop`.
-2. Escribir `scripts/vendor.mjs`: materializa en `.vendor/` (gitignored) el
-   clon exacto del SHA de `suite.pin.json`; idempotente (si ya existe y el
-   SHA coincide, no hace nada); verifica el SHA del clon; **jamás escribe en
-   el original** (clon de solo-lectura).
-3. Crear `overlays/` con el primer overlay documentado (build standalone de
-   `apps/plataforma`, para PC-F-B.2).
-4. Sumar a la CI un job `vendor` que corra el script y verifique el SHA.
-5. Cerrar: PR a `develop`, bitácora de sesión, `ESTADO-ACTUAL` apuntando a
-   PC-F-B.2 y entrada en el `CHANGELOG`.
+1. Crear la rama `fase/pc-f-b-2-build-standalone` desde `develop`.
+2. Escribir el script de build (pauta: `scripts/build.mjs`): aplica los
+   overlays de `overlays/` sobre el vendor (empezando por el ya documentado
+   `plataforma-standalone`, que añade `output: 'standalone'` al
+   `next.config.ts` del shell), corre la instalación y el build del original
+   (`pnpm install` + el build de `apps/plataforma`, que ya trae sus pasos de
+   Prisma), y **revierte el vendor al SHA del pin** al terminar
+   (`git checkout -- .` — el árbol vuelve prístino).
+3. Versionar el artefacto standalone con el SHA del pin (trazabilidad
+   ADR-0004: un artefacto siempre remite al punto exacto del original).
+4. Sumar a la CI la verificación del build según alcance (directriz 3; ver
+   la nota del plan sobre peso/tiempo del runner).
+5. Criterio de aceptación: `node .next/standalone/server.js` sirve el panel
+   en `127.0.0.1` con un PostgreSQL efímero local levantado para la prueba.
+6. Cerrar: PR a `develop`, bitácora de sesión, `ESTADO-ACTUAL` apuntando a
+   PC-F-B.4 (B.3 es independiente: puede avanzar en paralelo si hay otra
+   sesión disponible) y entrada en el `CHANGELOG`.
 
-**Orden natural después:** B.2 (build standalone) → B.3 (PG embebido) →
-B.4 (sidecar) → B.5 (humo offline) — B.3 no depende de B.1/B.2 y puede
-avanzar en paralelo si hay otra sesión disponible.
-
-**Recordatorio de automatización:** al crear los manifiestos, restaurar los
-ecosistemas de dependabot (npm en PC-F-B.1 con `package.json`, cargo en
-PC-F-C.1 con `src-tauri/Cargo.toml`); ver el comentario de
-`.github/dependabot.yml`.
+**Referencia del overlay:** `overlays/plataforma-standalone/README.md`
+documenta exactamente qué toca y qué respeta (bases `/precons` `/obra`
+`/gestion` intactas — runtime local fiel, ADR-0002).
 
 ## Pendientes del orquestador (no bloquean PC-F-B)
 
@@ -48,8 +52,8 @@ PC-F-C.1 con `src-tauri/Cargo.toml`); ver el comentario de
 | Semilla inicial: arranque vacío vs carga desde producción | PC-F-D.2 | Abierto |
 | Firma de código del instalador | PC-F-F.3 | Abierto |
 | Confirmar la cuenta titular del repo (`Reidel-GodOfWar`) como dueño definitiva | PC-F-A.3 | Abierto |
-| Alta del proyecto Neon `isla-juventud-db`: el entorno del agente no resuelve `api.neon.tech` (DNS bloqueado, sin evasión). Procedimiento exacto entregado al propietario en `download/Procedimiento-Neon-Isla-de-la-Juventud.md`; también puede darlo de alta el agente en PC-F-E.2 si para entonces hay acceso | PC-F-E.2 | Abierto |
-| Conectar el endpoint del proyecto Neon (una vez creado) en la app por la UI de perfiles — la credencial la introduce el usuario; jamás al repo | PC-F-C.3 / PC-F-E.2 | Abierto |
+| Infra Neon del territorio `isla-juventud-db`: la alta ya existe (el propietario compartió la credencial por canal privado — jamás en el repo, directriz 2) y el entorno del agente SÍ alcanza el endpoint Postgres (DNS resuelto, TCP 5432 en ~240 ms, sonda SSLRequest respondida con `S`; evidencia en la bitácora de la sesión 2). Quedan por PC-F-E.2: esquemas y vistas puente equivalentes a producción | PC-F-E.2 | Alta resuelta; esquema pendiente |
+| Conectar el endpoint del proyecto Neon en la app por la UI de perfiles — la credencial la introduce el usuario; jamás al repo | PC-F-C.3 / PC-F-E.2 | Abierto |
 
 ## Recordatorios de método (AGENTS.md)
 

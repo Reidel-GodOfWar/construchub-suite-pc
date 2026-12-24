@@ -7,6 +7,25 @@ refleja en la vista «Novedades» de la app (directriz 5 de AGENTS.md).
 
 ## [Sin publicar]
 
+### Agregado
+- **PC-F-B.1 (vendor por pin) cerrada:**
+  - `scripts/vendor.mjs`: materializa en `.vendor/` (gitignored) el clon
+    exacto del SHA de `suite.pin.json` — idempotente (si ya existe y el SHA
+    coincide, no hace nada), con verificación carácter a carácter del SHA y
+    de solo-lectura hacia el original (ADR-0004). Autenticación de red
+    opcional por `GITHUB_TOKEN` en cabecera HTTP: jamás en la URL del clon
+    ni en disco, y los mensajes de fallo se redactan (directriz 2).
+  - Job `vendor` en la CI: reproduce el vendor en cada push y verifica el
+    SHA contra `suite.pin.json`; la segunda corrida del job demuestra la
+    idempotencia (no re-clona nada).
+  - `overlays/` con el índice de reglas de pegamento (ADR-0004 §3) y el
+    primer overlay documentado: `plataforma-standalone` (añade
+    `output: 'standalone'` al `next.config.ts` del vendor durante el build;
+    lo aplicará PC-F-B.2 con reversión, dejando el pin prístino).
+  - `package.json` de los scripts de pegamento (sin dependencias externas a
+    propósito, como `higiene.mjs`) y ecosistema npm de dependabot restaurado
+    (recordatorio de PC-F-A: se activa cuando existe el manifiesto).
+
 ### Planificado (siguientes hitos del Plan Maestro)
 - PC-F-B: espique del runtime local (vendor pineado, build standalone,
   PostgreSQL embebido, sidecar Node, humo offline end-to-end).

@@ -51,9 +51,13 @@ El detalle técnico completo está en los
 
 ## Estado del desarrollo
 
-**Fase PC-F-0 cerrada + PC-F-A (fundaciones).** Investigación, plan maestro y
-ADR aprobados; repo público con CI/CD, licencia MIT y modelo de ramas. El
-código de la cáscara Tauri y del runtime local llega en PC-F-B/PC-F-C según el
+**Fase PC-F-0 y PC-F-A cerradas; PC-F-B (espique del runtime local) en
+curso: PC-F-B.1 cerrada** — `scripts/vendor.mjs` materializa el clon del
+monorepo original en el SHA exacto de `suite.pin.json` (idempotente,
+verificado en local y en la CI, solo-lectura hacia el original) y el primer
+overlay de build queda documentado (`overlays/`). El build standalone del
+shell (PC-F-B.2), el PostgreSQL embebido (B.3), el sidecar Node (B.4) y el
+humo offline (B.5) siguen según el
 [Plan Maestro](docs/planificacion/Plan-Maestro.md). El puntero vivo de
 «dónde continuar» está en
 [`docs/bitacora/ESTADO-ACTUAL.md`](docs/bitacora/ESTADO-ACTUAL.md).

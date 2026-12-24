@@ -1,0 +1,14 @@
+{
+  "name": "construchub-suite-pc",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Envoltorio de escritorio (Tauri 2) de la suite ConstrucHub · PreconsNav · Control de Obra: capa de pegamento — lanzadores, vendor por pin, overlays de build y empaquetado. La lógica de negocio vive en el monorepo original y se consume por SHA (ADR-0004); este package.json solo ampara los scripts del pegamento, sin dependencias externas a propósito.",
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "vendor": "node scripts/vendor.mjs",
+    "vendor:verificar": "node scripts/vendor.mjs --verificar"
+  }
+}
