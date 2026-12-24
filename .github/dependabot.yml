@@ -3,12 +3,20 @@
 #
 # ECOSISTEMAS: solo se declaran los que EXISTEN en el repo. Con manifiestos
 # ausentes, dependabot registra runs fallidos cada semana (ruido en Actions).
-# Se restauran cuando su fase cree los manifiestos:
-#   - npm  → PC-F-B.1 (package.json de los scripts de build)
+#   - npm  → restaurado en PC-F-B.1: existe package.json (scripts de
+#     pegamento, sin dependencias externas a propósito — dependabot lo
+#     vigila para cuando el build del escritorio agregue las suyas).
 #   - cargo → PC-F-C.1 (src-tauri/Cargo.toml de la cáscara)
 version: 2
 updates:
   - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    commit-message:
+      prefix: "chore"
+  - package-ecosystem: npm
     directory: /
     schedule:
       interval: weekly
