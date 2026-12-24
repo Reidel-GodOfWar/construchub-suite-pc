@@ -11,6 +11,12 @@
 # Desde PC-F-B.4, ese mismo job corre la prueba de aceptación del sidecar:
 # secretos de sesión persistentes al primer arranque, puerto dinámico y
 # guarda de salud sobre /gestion/api/health (el criterio de la sección).
+# Desde PC-F-B.5, cierra el humo offline end-to-end: usuario sembrado con
+# el seed e2e del original (bun), ingreso por /api/auth/sign-in/email,
+# panel y los tres módulos montados (/gestion, /precons, /obra) contra el
+# runtime local. La corrida de la CI demuestra el FLUJO (red intacta);
+# la evidencia offline plena — red cortada de verdad con --red-cortada —
+# se documenta en la bitácora de la sesión con la corrida local del agente.
 #
 # El plan maestro agrega jobs por fase: en PC-F-C se suman los de Rust
 # (fmt/clippy) y en PC-F-F el empaquetado (release.yml). Cada adición se
@@ -101,6 +107,10 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: 26
+      # PC-F-B.5: bun corre el seed e2e del original (e2e/seed.ts — la
+      # herramienta que el propio original documenta para ese archivo).
+      - name: Preparar bun (seed e2e del original)
+        uses: oven-sh/setup-bun@v2
       - name: Cachear el almacén pnpm del pin
         uses: actions/cache@v4
         with:
@@ -116,3 +126,10 @@ jobs:
       # permisos de usuario y se reutilizan al reiniciar (directriz 2 y 3).
       - name: Prueba de aceptación del sidecar (secretos + puerto dinámico + salud)
         run: node sidecar/prueba-aceptacion.mjs
+      # PC-F-B.5 (criterio de aceptación): flujo completo contra el runtime
+      # local — usuario sembrado con el seed e2e del original, ingreso,
+      # panel y los tres módulos montados. Con la red del runner intacta
+      # demuestra el flujo; la corrida offline plena (--red-cortada, namespace
+      # de red solo-loopback) queda documentada en la bitácora de la sesión.
+      - name: Humo offline end-to-end (ingresar → panel → módulos)
+        run: node scripts/humo-offline.mjs

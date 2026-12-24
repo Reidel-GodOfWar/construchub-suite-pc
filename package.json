@@ -12,6 +12,7 @@
     "vendor:verificar": "node scripts/vendor.mjs --verificar",
     "build": "node scripts/build.mjs",
     "humo:standalone": "node scripts/humo-standalone.mjs",
+    "humo:offline": "node scripts/humo-offline.mjs",
     "sidecar": "node sidecar/sidecar.mjs",
     "prueba:sidecar": "node sidecar/prueba-aceptacion.mjs"
   }

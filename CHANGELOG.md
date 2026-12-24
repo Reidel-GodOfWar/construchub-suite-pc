@@ -8,6 +8,31 @@ refleja en la vista «Novedades» de la app (directriz 5 de AGENTS.md).
 ## [Sin publicar]
 
 ### Agregado
+- **PC-F-B.5 (humo offline end-to-end) cerrada — la propiedad central del
+  proyecto demostrada (ADR-0002):**
+  - `scripts/humo-offline.mjs`: monta el runtime local completo
+    (PostgreSQL efímero + migraciones del original + usuario sembrado +
+    sidecar de B.4) y recorre el flujo del usuario por HTTP — ingresar →
+    panel → `/gestion`, `/precons`, `/obra` — con controles negativos
+    (guard sin cookie, revocación tras sign-out) y barrido de secretos
+    en el registro (directriz 2).
+  - La siembra consume el seed e2e DEL ORIGINAL (`e2e/seed.ts`, corrido
+    con bun tal como el propio archivo documenta): cero lógica de siembra
+    nueva (ADR-0004); las credenciales son fixtures públicos del repo
+    original, solo válidos contra la base efímera. La semilla de
+    producción sigue siendo decisión abierta de PC-F-D.2.
+  - Modo `--red-cortada`: dos sondeos externos independientes (DNS y TCP
+    directo) DEBEN fallar antes de correr — la corrida vale como
+    evidencia offline solo si el corte es real (aborta si el exterior
+    responde). La evidencia plena quedó documentada en la bitácora de la
+    sesión 5: 14/14 verificaciones verdes dentro de un namespace de red
+    solo-loopback (comando exacto en el encabezado del script).
+  - CI: paso «Humo offline end-to-end» en el job `build` (corre el flujo
+    con la red del runner) + `oven-sh/setup-bun@v2` para el seed; script
+    `humo:offline` en el `package.json`.
+  - Hallazgo para PC-F-C: la cookie de sesión del runtime local es
+    `plataforma.session_token` (HttpOnly · SameSite=Lax · sin Secure, por
+    URL base `http://127.0.0.1`) — la WebView de Tauri la usa tal cual.
 - **PC-F-B.4 (sidecar Node) cerrada:**
   - `sidecar/` — el runtime Node del escritorio, convertido de humo a
     producto: `sidecar.mjs` (CLI + API programática `arrancarSidecar()`)
