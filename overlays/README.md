@@ -27,11 +27,15 @@ que corre el escritorio es, por construcción, exactamente esta carpeta.
 
 | Overlay | Sección que lo aplica | Estado |
 |---|---|---|
-| [`plataforma-standalone/`](plataforma-standalone/) | PC-F-B.2 | Documentado (se aplica con el script de build de B.2) |
+| [`plataforma-standalone/`](plataforma-standalone/) | PC-F-B.2 | **Activo** — `scripts/build.mjs` lo aplica sobre el vendor en cada build (`aplicar.mjs`) y lo revierte al terminar |
 
 ## Cómo se usa esta carpeta
 
-El script de build (llega con PC-F-B.2) recorre `overlays/` y aplica cada
-overlay sobre `.vendor/construchub-suite` antes de compilar, dejando registro
-en la salida de build de qué overlays quedaron aplicados. Hoy solo existe el
-primero; cada fase nueva agrega los suyos con su documentación.
+`scripts/build.mjs` (desde PC-F-B.2) recorre `overlays/`, ejecuta el
+`aplicar.mjs` de cada overlay sobre `.vendor/construchub-suite` antes de
+compilar e imprime en su salida qué overlays quedaron aplicados (además
+quedan asentados en el `MANIFEST.json` del artefacto). El contrato del
+`aplicar.mjs` de cada overlay: recibe la ruta del vendor como argumento,
+es idempotente, verifica su propio resultado y falla solo si la forma del
+archivo cambió (pin movido — PC-F-G.4). Hoy existe el primero; cada fase
+nueva agrega los suyos con su documentación.
