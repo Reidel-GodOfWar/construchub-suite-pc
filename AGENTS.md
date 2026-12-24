@@ -62,8 +62,12 @@ construchub-suite-pc/
 ├── CHANGELOG.md              # historial de versiones (siempre actualizado)
 ├── LICENSE                   # MIT
 ├── suite.pin.json            # SHA del monorepo original que consume esta versión
+├── sidecar/                  # runtime Node del escritorio (PC-F-B.4): arranca el
+│                             # artefacto standalone con base local, secretos de
+│                             # sesión del usuario y guarda de salud (API + CLI)
 ├── src-tauri/                # cáscara Tauri 2 (llega en PC-F-C)
 ├── scripts/                  # scripts de build/CI (vendor, higiene, empaquetado)
+├── overlays/                 # pegamento de build sobre el vendor (ADR-0004 §3)
 ├── docs/
 │   ├── README.md             # índice de la documentación
 │   ├── investigacion/        # informes de análisis (mapeo del original, espikes)
