@@ -1,0 +1,252 @@
+// =============================================================================
+// AYUDAS COMPARTIDAS DE LAS PRUEBAS DE INTEGRACIÓN — PC-F-C.2
+// =============================================================================
+// QUÉ: utilidades de bajo nivel para las pruebas de la orquestación (std
+// pelado, como el motor): raíz del repo, directorios temporales, puerto
+// libre, sondeo HTTP a mano, localización de binarios de PostgreSQL y el
+// clúster efímero con limpieza garantizada (Drop).
+// POR QUÉ módulo compartido y no duplicado: contrato-sidecar.rs y
+// ciclo-vida.rs viven como binarios de prueba separados (cargo compila cada
+// tests/*.rs aparte) y comparten exactamente estas piezas — el humo de B.2
+// tomó la decisión inversa (duplicar para congelar evidencia); aquí las dos
+// pruebas son de ESTA sección y evolucionan juntas.
+// CONVENCIONES: mismos patrones que los humos de B.2/B.4/B.5 (orden de
+// búsqueda de PG, initdb con confianza local en 127.0.0.1, pg_ctl con -w),
+// mensajes en español (directriz 1).
+// =============================================================================
+#![allow(dead_code)] // cada binario de pruebas usa el subconjunto que necesita
+
+use std::io::{Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::time::Duration;
+
+/// Raíz del repositorio (donde viven suite.pin.json, sidecar/, dist/ y
+/// .vendor/): dos niveles arriba del crate de orquestación.
+pub fn raiz_repo() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()
+        .expect("no se pudo resolver la raíz del repo desde el crate de orquestación")
+}
+
+/// Directorio temporal propio (temp + prefijo + pid + nanos): las pruebas no
+/// tocan configuración ni archivos reales de quien corre.
+pub fn directorio_temporal(prefijo: &str) -> PathBuf {
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("el reloj del sistema anda antes de 1970")
+        .as_nanos();
+    let dir = std::env::temp_dir().join(format!("{prefijo}-{}-{nanos}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("no se pudo crear el directorio temporal de la prueba");
+    dir
+}
+
+/// Puerto TCP libre en 127.0.0.1 (mismo mecanismo del sidecar: enlaza al 0,
+/// anota el puerto y suelta — carrera mínima aceptada en 127.0.0.1).
+pub fn puerto_libre() -> u16 {
+    let oyente = TcpListener::bind("127.0.0.1:0").expect("no se pudo pedir un puerto libre");
+    oyente
+        .local_addr()
+        .expect("sin dirección del oyente")
+        .port()
+}
+
+/// Sondeo HTTP de /gestion/api/health SIN cliente alguno (std puro): abre el
+/// TCP, escribe el GET a mano y devuelve el código de estado de la primera
+/// línea. Es la verificación propia de «suite servida» de las pruebas —
+/// independiente de la línea SIDECAR_LISTO que ya certificó el sidecar.
+pub fn estado_salud(puerto: u16) -> Option<u16> {
+    let mut flujo = TcpStream::connect(("127.0.0.1", puerto)).ok()?;
+    flujo.set_read_timeout(Some(Duration::from_secs(5))).ok()?;
+    flujo
+        .write_all(
+            b"GET /gestion/api/health HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n",
+        )
+        .ok()?;
+    let mut respuesta = String::new();
+    flujo.read_to_string(&mut respuesta).ok()?;
+    // «HTTP/1.1 200 OK» → segunda palabra = código.
+    respuesta.split_whitespace().nth(1)?.parse().ok()
+}
+
+/// ¿El puerto sigue aceptando conexiones? (ciclo de vida: tras el cierre
+/// limpio NO debe aceptar — el runtime murió completo, sin huérfanos).
+pub fn puerto_acepta(puerto: u16) -> bool {
+    TcpStream::connect(("127.0.0.1", puerto)).is_ok()
+}
+
+// ---------- PostgreSQL local (mismo orden de búsqueda que los humos de B) ------
+
+/// PostgreSQL localizado: en el PATH o en una carpeta concreta.
+#[derive(Debug, Clone)]
+pub struct Postgres {
+    /// Carpeta de binarios (None = están en el PATH tal cual).
+    dir: Option<PathBuf>,
+}
+
+impl Postgres {
+    /// Comando de un binario de PostgreSQL (initdb, pg_ctl, …).
+    pub fn comando(&self, nombre: &str) -> Command {
+        match &self.dir {
+            Some(dir) => Command::new(dir.join(nombre)),
+            None => Command::new(nombre),
+        }
+    }
+}
+
+/// Localiza binarios de PostgreSQL con el MISMO orden de los humos de
+/// B.2/B.4/B.5: `PG_BINARIOS` > `PATH` > `/usr/lib/postgresql/*` >
+/// `~/herramientas/pg*/bin`. None si no hay ninguno (la prueba lo reporta).
+pub fn localizar_postgres() -> Option<Postgres> {
+    if let Ok(dir) = std::env::var("PG_BINARIOS") {
+        if Path::new(&dir).join("initdb").is_file() {
+            return Some(Postgres {
+                dir: Some(PathBuf::from(dir)),
+            });
+        }
+    }
+    if Command::new("initdb").arg("--version").output().is_ok() {
+        return Some(Postgres { dir: None });
+    }
+    let mut candidatos: Vec<PathBuf> = Vec::new();
+    let casa = std::env::var("HOME").unwrap_or_default();
+    for base in [
+        "/usr/lib/postgresql".to_string(),
+        format!("{casa}/.herramientas"),
+    ] {
+        let Ok(entradas) = std::fs::read_dir(&base) else {
+            continue;
+        };
+        for entrada in entradas.flatten() {
+            let bin = entrada.path().join("bin");
+            if bin.join("initdb").is_file() {
+                candidatos.push(bin);
+            }
+        }
+    }
+    candidatos.sort();
+    candidatos.pop().map(|dir| Postgres { dir: Some(dir) })
+}
+
+// ---------- clúster efímero (patrón de los humos, con Drop) ---------------------
+
+/// Clúster PostgreSQL efímero para una prueba completa: initdb en un temporal
+/// (confianza local, solo 127.0.0.1), pg_ctl start con puerto dinámico y
+/// limpieza TOTAL al soltarlo (stop inmediato + borrar el clúster) — aunque
+/// la prueba reviente (Drop).
+pub struct ClusterEfimero {
+    /// Carpeta del clúster (la borra el Drop).
+    pub dir: PathBuf,
+    /// Puerto TCP donde escucha (solo 127.0.0.1).
+    pub puerto: u16,
+    /// Binarios con los que nació (para el stop del Drop).
+    postgres: Postgres,
+}
+
+impl ClusterEfimero {
+    /// Crea y arranca el clúster; falla con el diagnóstico de initdb/pg_ctl.
+    pub fn nuevo(postgres: &Postgres) -> std::io::Result<Self> {
+        let dir = directorio_temporal("orquestacion-pg");
+        let dir_texto = dir.to_str().expect("ruta temporal UTF-8").to_string();
+        let puerto = puerto_libre();
+
+        let initdb = postgres
+            .comando("initdb")
+            .args([
+                "-D",
+                &dir_texto,
+                "-U",
+                "suite",
+                "--auth=trust",
+                "-E",
+                "UTF8",
+            ])
+            .output()?;
+        if !initdb.status.success() {
+            return Err(std::io::Error::other(format!(
+                "initdb falló: {}",
+                String::from_utf8_lossy(&initdb.stderr)
+            )));
+        }
+
+        // Misma forma que los humos: puerto dinámico, escucha solo en
+        // 127.0.0.1, sockets unix dentro del propio clúster, espera activa.
+        //
+        // TRAMPA DE DAEMON (lección de esta sesión): pg_ctl start DAEMONIZA al
+        // servidor postgres, que hereda los descriptores de pg_ctl — con
+        // `.output()` (tuberías) la lectura esperaría un EOF que el demonio
+        // jamás cierra y la prueba colgaría para siempre. Los humos de Node lo
+        // esquivan con stdio «ignore»; aquí: stdio nulo + el registro del
+        // servidor a un archivo con `-l` (el diagnóstico de un arranque fallido
+        // se lee del archivo, no de la tubería).
+        let opciones = format!(
+            "-p {puerto} -c listen_addresses=127.0.0.1 -c unix_socket_directories={dir_texto}"
+        );
+        let bitacora = dir.join("pg-ctl.log");
+        let bitacora_texto = bitacora.to_str().expect("ruta temporal UTF-8").to_string();
+        let inicio = postgres
+            .comando("pg_ctl")
+            .args([
+                "-D",
+                &dir_texto,
+                "-l",
+                &bitacora_texto,
+                "-o",
+                &opciones,
+                "-w",
+                "-t",
+                "30",
+                "start",
+            ])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()?;
+        if !inicio.success() {
+            let bitacora_pg = std::fs::read_to_string(&bitacora).unwrap_or_default();
+            return Err(std::io::Error::other(format!(
+                "pg_ctl start falló ({}): {bitacora_pg}",
+                inicio.code().unwrap_or(-1)
+            )));
+        }
+
+        Ok(Self {
+            dir,
+            puerto,
+            postgres: postgres.clone(),
+        })
+    }
+
+    /// URL de la base para la prueba: SIN «neon.tech» (la condición exacta
+    /// que selecciona la rama PrismaPg por TCP del original — ADR-0002),
+    /// sin contraseña (confianza local del clúster efímero).
+    pub fn url(&self) -> String {
+        format!("postgresql://suite@127.0.0.1:{}/postgres", self.puerto)
+    }
+}
+
+impl Drop for ClusterEfimero {
+    fn drop(&mut self) {
+        // Parada inmediata (es un clúster de prueba: nada que flushear con
+        // cortesía) y borrado del clúster completo — el temporal no sobrevive.
+        // stdio nulo por la misma trampa de daemon del arranque: no dar al
+        // demonio ninguna tubería que sostener.
+        let _ = self
+            .postgres
+            .comando("pg_ctl")
+            .args([
+                "-D",
+                self.dir.to_str().unwrap_or_default(),
+                "-m",
+                "immediate",
+                "stop",
+            ])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}

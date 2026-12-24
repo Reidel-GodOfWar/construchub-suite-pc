@@ -54,19 +54,21 @@ El detalle técnico completo está en los
 **Fase PC-F-0 y PC-F-A cerradas; PC-F-B (espique del runtime local) en
 curso con B.1, B.2, B.4 y B.5 cerradas — solo falta B.3 (PostgreSQL
 embebido, sección paralela) para el hito M2 — y fase PC-F-C (cáscara
-Tauri 2) arrancada con C.1 cerrada.** El humo offline end-to-end de B.5
-demostró la propiedad central del proyecto (ADR-0002): ingresar → panel →
-`/gestion`, `/precons`, `/obra` con la sesión creada, usada y revocada
+Tauri 2) en curso con C.1 y C.2 cerradas.** El humo offline end-to-end de
+B.5 demostró la propiedad central del proyecto (ADR-0002): ingresar → panel
+→ `/gestion`, `/precons`, `/obra` con la sesión creada, usada y revocada
 contra el runtime local, **con la red cortada de verdad** (14/14
-verificaciones — evidencia en la bitácora de la sesión 5), y todo
-reproducido por la CI (jobs `vendor` y `build`). **La cáscara nativa ya
-está andamiada** (`src-tauri/`, C.1): Tauri 2.13.1 con lock sellado,
-ventana 1440×900 (mín 1024×700), CSP apretada a assets locales +
-`127.0.0.1`, identifier propio `cu.reidelalcantara.construchub-suite-pc`,
-página local de arranque e iconos de marca; la CI compila la cáscara en
-`ubuntu-latest` (fmt + clippy estrictos) y en `windows-latest` (binario
-completo, la plataforma del producto). Sigue la orquestación del runtime
-desde Rust (PC-F-C.2: sidecar → `SIDECAR_LISTO` → WebView) según el
+verificaciones — evidencia en la bitácora de la sesión 5). La cáscara nativa
+está andamiada (`src-tauri/`, C.1: Tauri 2.13.1 con lock sellado, ventana
+1440×900, CSP apretada a `127.0.0.1`, identifier propio, página de arranque
+e iconos de marca) y **la orquestación del runtime ya vive en Rust (C.2)**:
+el motor `src-tauri/orquestacion/` (crate std puro) ejecuta la secuencia
+PostgreSQL → migraciones → sidecar → `SIDECAR_LISTO` y la cáscara apunta la
+WebView a la suite servida y apaga limpio al cerrar la ventana — **el
+criterio de la sección está verificado: ciclo de vida completo estable en
+20 arranques consecutivos (20/20, evidencia en la bitácora de la sesión 7)**,
+reproducido por la CI (jobs `rust` y `build`). Sigue el modelo territorial de
+ADR-0003 en manos del usuario (PC-F-C.3: perfiles) según el
 [Plan Maestro](docs/planificacion/Plan-Maestro.md). El puntero vivo de
 «dónde continuar» está en
 [`docs/bitacora/ESTADO-ACTUAL.md`](docs/bitacora/ESTADO-ACTUAL.md).

@@ -5,8 +5,8 @@
 > de la última sesión y la sección indicada del Plan Maestro. Después
 > continúa exactamente donde dice «PRÓXIMA SECCIÓN».
 
-**Última actualización:** 2026-12-25 (sesión 6) · **Bitácora vigente:**
-[`2026-12-25-sesion-6-pc-f-c-1.md`](2026-12-25-sesion-6-pc-f-c-1.md)
+**Última actualización:** 2026-12-25 (sesión 7) · **Bitácora vigente:**
+[`2026-12-25-sesion-7-pc-f-c-2.md`](2026-12-25-sesion-7-pc-f-c-2.md)
 
 ## Dónde estamos
 
@@ -14,62 +14,62 @@
 - **Fase PC-F-A (fundaciones del repo): CERRADA** — M1 verificado.
 - **Fase PC-F-B (espique del runtime local): EN CURSO** — B.1, B.2, B.4 y
   B.5 cerradas; **solo falta B.3** (PostgreSQL embebido para Windows,
-  sección L independiente que corre en paralelo) para el hito M2. El humo
-  offline end-to-end de B.5 ya demostró la propiedad central del proyecto
-  (ADR-0002): 14/14 verificaciones verdes con la red cortada de verdad.
-- **Fase PC-F-C (cáscara Tauri 2): EN CURSO** — C.1 cerrada:
-  - `src-tauri/` andamiado (ADR-0001): crate `construchub-suite-pc` con
-    Tauri 2.13.1 (lock sellado, 378 paquetes), ventana «principal»
-    1440×900 (mín 1024×700), identifier propio
-    `cu.reidelalcantara.construchub-suite-pc`, CSP apretada (`'self'` +
-    `http://127.0.0.1:*`), capacidades de mínimo privilegio y página local
-    estática de arranque (`paginas/arranque/`) con iconos propios
-    (`icons/`, regenerables con `scripts/generar-iconos.py`).
-  - CI: job `rust` (fmt + clippy `-D warnings` en ubuntu con las librerías
-    WebView de Tauri 2) y job `rust-windows` (`cargo build` en
-    windows-latest, la plataforma del producto); ecosistema **cargo** de
-    dependabot restaurado; la higiene `estructura` vigila los archivos
-    canónicos de la cáscara.
-  - Alcance interino según la sesión 5: la ventana carga hoy la página de
-    arranque; abrir la SUITE servida exige la orquestación de C.2.
+  sección L independiente que corre en paralelo) para el hito M2.
+- **Fase PC-F-C (cáscara Tauri 2): EN CURSO** — C.1 y C.2 cerradas:
+  - C.1: cáscara andamiada (ADR-0001): ventana 1440×900, CSP apretada,
+    identifier propio, página de arranque, iconos, CI de Rust (ubuntu +
+    windows-latest).
+  - C.2: **la orquestación del runtime vive en Rust** — el motor
+    `src-tauri/orquestacion/` (crate std puro, cero dependencias) ejecuta
+    la secuencia PostgreSQL → `migrate deploy` (vendor, idempotente) →
+    sidecar → línea `SIDECAR_LISTO <url>`; la cáscara navega la WebView a
+    esa URL y al cerrar la ventana apaga limpio (cierre de stdin → código
+    0; kill solo como último recurso). El contrato del sidecar se extendió
+    con el apagado por EOF de stdin (la señal para Windows, donde no hay
+    señales POSIX, y la red de seguridad contra padres muertos). **Criterio
+    verificado: ciclo de vida completo estable en 20 arranques consecutivos
+    (20/20, 34,1 s — bitácora sesión 7), reproducido por la CI** (job
+    `build`: prueba de ciclo de vida contra el artefacto real; job `rust`:
+    prueba de contrato contra el sidecar real + artefacto falso).
+  - Puertas interinas documentadas en el pegamento: `CONSTRUHUB_RAIZ`
+    (raíz del repo) y `CONSTRUHUB_PG_URL` (base local por TCP) — las
+    sustituyen C.3 (perfiles) y B.3 (clúster embebido).
 - Repo público con licencia MIT: `Reidel-GodOfWar/construchub-suite-pc`.
 - Pin sin cambios: `995a8e45…` de `suite.pin.json`.
 
-## ▶ PRÓXIMA SECCIÓN: PC-F-C.2 — Orquestación Rust del runtime
+## ▶ PRÓXIMA SECCIÓN: PC-F-C.3 — Perfiles territoriales (ADR-0003)
 
 **Qué hay que hacer** (criterio completo en el
 [Plan Maestro §6](../planificacion/Plan-Maestro.md#6-fase-pc-f-c--cáscara-tauri-2--perfiles-territoriales-m3)):
 
-1. Crear la rama `fase/pc-f-c-2-orquestacion-runtime` desde `develop`.
-2. En `src-tauri/src/lib.rs` (el andamio ya deja el sitio): orquestar la
-   secuencia del runtime local fiel (ADR-0002) — PostgreSQL →
-   `migrate deploy` → sidecar → WebView — consumiendo el contrato sellado
-   por B.4: lanzar `node sidecar/sidecar.mjs --pg-url …`, esperar la línea
-   máquina **`SIDECAR_LISTO <url>`**, apuntar la WebView a esa URL,
-   reintentos de salud y apagado limpio al cerrar la ventana (el sidecar
-   termina con código 0 en apagado limpio, 1 en fallo de arranque).
-3. Puertos dinámicos (el sidecar ya los elige solos); guardas de salud con
-   reintentos; sin escribir rutas mágicas: el artefacto llega por
-   `dist/plataforma-standalone-<sha12>` del pin (B.2) y la base por
-   `--pg-url` (hoy PG local por TCP; el clúster embebido de B.3 entrará
-   por esa misma puerta).
-4. Criterio de aceptación: **ciclo de vida completo estable en 20 arranques
-   consecutivos** (arranque → suite servida → cierre limpio), documentado
-   en la bitácora con la corrida y su registro.
+1. Crear la rama `fase/pc-f-c-3-perfiles-territoriales` desde `develop`.
+2. `perfiles.json` junto a `secretos.json` en el directorio de configuración
+   del usuario (`configuracion.mjs` del sidecar ya crea el directorio con
+   permisos 0700): alta/activación de territorios con su nombre y su URL de
+   base local — sustituye la puerta interina `CONSTRUHUB_PG_URL` de la
+   cáscara (el orquestador de C.2 ya recibe la URL por configuración).
+3. Asistente de primer uso y conmutación de territorio con reinicio del
+   runtime (parar el Manejable actual → arrancar con la URL del perfil
+   activo — el motor de C.2 ya expone `detener()`/`arrancar()`); perfil
+   «Isla de la Juventud» al día uno.
+4. Criterio de aceptación: **alta de un segundo territorio de prueba sin
+   cambios de código** (p. ej. «Cayo Largo del Sur») y conmutación
+   documentada en la bitácora.
 5. Cerrar: PR a `develop`, bitácora de sesión, `ESTADO-ACTUAL` apuntando a
-   PC-F-C.3 (perfiles territoriales) y entrada en el `CHANGELOG`.
+   PC-F-C.4 (páginas de estado y diagnóstico — el motor ya expone la puerta
+   `esperar_muerte()` para el diagnóstico del runtime muerto) y entrada en
+   el `CHANGELOG`.
 
-**Nota de dependencias:** C.2 depende de C.1 (resuelto). B.3 (PostgreSQL
-embebido) sigue en paralelo como sección L independiente: quien la tome
-debe leer su criterio en el Plan Maestro §5 (binarios portables, init del
-clúster en `%APPDATA%`, arranque/parada limpios) y sabe que el sidecar ya
-la espera por `--pg-url` por TCP.
+**Nota de dependencias:** C.3 depende de C.2 (resuelto). La sync con Neon
+sigue siendo PC-F-E (el endpoint del territorio ya existe — ver pendientes);
+la credencial la introduce el usuario por la UI de perfiles, jamás al repo
+(directriz 2).
 
-**Recordatorio de automatización:** los jobs de la CI (`higiene`,
-`commits`, `vendor`, `build`, `rust`, `rust-windows`) cubren hasta C.1;
-C.2 suma las pruebas de la orquestación (corridas de arranque/apagado como
-las de aceptación del sidecar, desde Rust o contra él) en los jobs de Rust
-que ya existen. Dependabot ya vigila cargo (`/src-tauri`).
+**Recordatorio de automatización:** los jobs de la CI cubren hasta C.2
+(`higiene`, `commits`, `vendor`, `build` con la prueba de ciclo de vida,
+`rust` con la de contrato, `rust-windows`). C.3 suma las pruebas de los
+perfiles (alta/activación/conmutación) donde ya viven: junto al motor y a
+la higiene de docs/estructura si toca archivos canónicos.
 
 ## Pendientes del orquestador (no bloquean PC-F-C)
 
@@ -85,5 +85,6 @@ que ya existen. Dependabot ya vigila cargo (`/src-tauri`).
 
 - Commits: Conventional Commits **en español** + `--author="Reidel Alcántara
   Castellano <reidelalcantarac@gmail.com>"` + `Co-authored-by: ZCode <zcode@z.ai>`.
-- Directriz 2: ningún secreto en el repo (el job `secretos` de la CI lo caza).
+- Directriz 2: ningún secreto en el repo (el job `secretos` de la CI lo caza
+  — hasta las URLs de prueba con clave se ensamblan por partes en el fuente).
 - El original se consulta, no se modifica (ADR-0004).

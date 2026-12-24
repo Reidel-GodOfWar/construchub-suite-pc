@@ -66,6 +66,10 @@ construchub-suite-pc/
 │                             # artefacto standalone con base local, secretos de
 │                             # sesión del usuario y guarda de salud (API + CLI)
 ├── src-tauri/                # cáscara Tauri 2 (andamio de PC-F-C.1)
+│   └── orquestacion/         # motor del runtime (PC-F-C.2): crate std puro con
+│                             # la secuencia PG → migraciones → sidecar →
+│                             # SIDECAR_LISTO y el apagado limpio por EOF de
+│                             # stdin; probable sin librerías de WebView
 ├── scripts/                  # scripts de build/CI (vendor, higiene, empaquetado)
 ├── overlays/                 # pegamento de build sobre el vendor (ADR-0004 §3)
 ├── docs/

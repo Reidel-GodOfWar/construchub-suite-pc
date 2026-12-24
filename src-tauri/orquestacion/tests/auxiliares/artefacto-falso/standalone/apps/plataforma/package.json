@@ -1,0 +1,6 @@
+{
+  "name": "plataforma-falsa",
+  "version": "0.0.0",
+  "private": true,
+  "nota": "Fixture de pruebas (PC-F-C.2): el artefacto real de Next standalone incluye su package.json junto a server.js — sin este archivo, Node subiría hasta el package.json del repo (type: module) y trataría el server.js CommonJS como ESM. Aquí se replica la forma, sin campo type, tal como el original."
+}

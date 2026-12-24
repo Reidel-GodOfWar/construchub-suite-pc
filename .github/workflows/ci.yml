@@ -26,6 +26,16 @@
 #     windows-latest, así que el repo no depende de la plataforma del
 #     desarrollador»). Sin empaquetar todavía: los instaladores llegan
 #     con release.yml en PC-F-F.4.
+# Desde PC-F-C.2, la ORQUESTACIÓN del runtime (crate puro
+# `construchub-orquestacion`, std sin la cáscara) se prueba en los DOS
+# lugares donde ya vive todo lo que necesita:
+#   - `rust`: la prueba de CONTRATO del sidecar (SIDECAR_LISTO, fallo con
+#     diagnóstico, tope, cancelación, muerte tras listo) contra el sidecar
+#     real + artefacto falso — solo exige Node, en segundos tras el clippy.
+#   - `build`: la prueba del CRITERIO de C.2 — ciclo de vida completo en 20
+#     arranques consecutivos contra el artefacto real del pin + PG del
+#     runner + pnpm ya instalado por el build. El motor es std puro: este
+#     job NO necesita las librerías de WebView, solo el toolchain de Rust.
 #
 # El plan maestro agrega jobs por fase: en PC-F-F se suma el empaquetado
 # (release.yml). Cada adición se hace por PR con su sección del plan.
@@ -141,6 +151,20 @@ jobs:
       # de red solo-loopback) queda documentada en la bitácora de la sesión.
       - name: Humo offline end-to-end (ingresar → panel → módulos)
         run: node scripts/humo-offline.mjs
+      # PC-F-C.2 (criterio de aceptación): ciclo de vida completo en 20
+      # arranques consecutivos del motor de orquestación (std puro — sin
+      # librerías de WebView) contra el artefacto REAL del pin que este job
+      # acaba de construir, el PG de la imagen del runner y el pnpm que el
+      # build instaló. Arranque → suite servida (salud 200 verificada por
+      # la prueba con HTTP propio) → cierre limpio (código 0) → puerto
+      # muerto. 20/20 o la CI no pasa — la corrida queda como evidencia.
+      - name: Preparar Rust estable (prueba de orquestación)
+        uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          toolchain: stable
+      - name: Ciclo de vida — 20 arranques consecutivos (criterio PC-F-C.2)
+        run: cargo test -p construchub-orquestacion --test ciclo-vida -- --nocapture --test-threads=1
+        working-directory: src-tauri
 
   # PC-F-C.1 (criterio de aceptación): la cáscara Rust pasa el formato y los
   # lints estrictos — cargo fmt --check + cargo clippy con warnings como
@@ -164,6 +188,10 @@ jobs:
         with:
           toolchain: stable
           components: rustfmt, clippy
+      - name: Preparar Node 26 (motor del sidecar real de la prueba de contrato)
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26
       - name: Instalar librerías de WebView para Linux (prerrequisitos de Tauri 2)
         run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libxdo-dev libssl-dev librsvg2-dev
       - name: Cachear el almacén de cargo de la cáscara
@@ -172,8 +200,17 @@ jobs:
           workspaces: src-tauri
       - name: Formato de la cáscara (cargo fmt)
         run: cargo fmt --all -- --check
-      - name: Lints estrictos de la cáscara (cargo clippy)
-        run: cargo clippy --all-targets -- -D warnings
+      - name: Lints estrictos de la cáscara (cargo clippy, workspace completo)
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      # PC-F-C.2: el contrato del sidecar (línea SIDECAR_LISTO, códigos de
+      # salida, apagado por cierre de stdin) consumido desde el motor de
+      # orquestación. El camino feliz y el fallo corren contra el SIDECAR
+      # REAL con el artefacto falso de las pruebas (CONSTRUHUB_ARTEFACTO,
+      # la puerta que el propio sidecar documenta); los modos no
+      # deterministas del real (colgar, morir tras listo) contra el falso.
+      # Solo exige Node: corre en segundos justo después del clippy.
+      - name: Prueba de contrato de la orquestación (criterio PC-F-C.2)
+        run: cargo test -p construchub-orquestacion --lib --test contrato-sidecar
 
   # PC-F-C.1 (ADR-0001): el BINARIO de la cáscara se compila en la
   # plataforma del producto — windows-latest con el toolchain MSVC real.

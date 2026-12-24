@@ -186,6 +186,24 @@ function validarEstructura() {
     if (!existsSync(archivo)) problemas.push(`falta el archivo de la cáscara: ${archivo}`)
   }
 
+  // Motor de orquestación (PC-F-C.2): crate puro (std, sin la cáscara) con
+  // la secuencia PG → migraciones → sidecar → SIDECAR_LISTO y SUS pruebas
+  // de aceptación — la higiene las vigila igual que el resto de la cáscara:
+  // un fixture movido rompe la prueba de contrato, mejor verlo aquí.
+  const orquestacion = [
+    'src-tauri/orquestacion/Cargo.toml', 'src-tauri/orquestacion/src/lib.rs',
+    'src-tauri/orquestacion/tests/contrato-sidecar.rs',
+    'src-tauri/orquestacion/tests/ciclo-vida.rs',
+    'src-tauri/orquestacion/tests/comun/mod.rs',
+    'src-tauri/orquestacion/tests/auxiliares/sidecar-falso.mjs',
+    'src-tauri/orquestacion/tests/auxiliares/artefacto-falso/MANIFEST.json',
+    'src-tauri/orquestacion/tests/auxiliares/artefacto-falso/standalone/apps/plataforma/package.json',
+    'src-tauri/orquestacion/tests/auxiliares/artefacto-falso/standalone/apps/plataforma/server.js',
+  ]
+  for (const archivo of orquestacion) {
+    if (!existsSync(archivo)) problemas.push(`falta el archivo del motor de orquestación: ${archivo}`)
+  }
+
   // Mecanismo de continuidad §0 presente en AGENTS.md.
   const agents = leerTexto('AGENTS.md') ?? ''
   if (!agents.includes('PARA CONTINUAR SIN PERDER EL HILO')) {
