@@ -8,6 +8,36 @@ refleja en la vista «Novedades» de la app (directriz 5 de AGENTS.md).
 ## [Sin publicar]
 
 ### Agregado
+- **PC-F-B.2 (build standalone del shell) cerrada:**
+  - `scripts/build.mjs`: produce el artefacto standalone de `apps/plataforma`
+    desde el vendor pineado — aplica los overlays, corre el install y el
+    build del original tal cual (prisma generate ×2 + `next build` 16.5.1 +
+    su verificación de rutas dinámicas), empaqueta `standalone/` + `static/`
+    + `public/` versionado por el SHA del pin y revierte el vendor prístino
+    (porcelana vacía y HEAD == pin verificados). Marcadores públicos de
+    solo-build para las variables que el original valida al importar
+    módulos (verificado: sin `JWT_SECRET` su build falla); los secretos de
+    runtime nunca pasan por el script (directriz 2).
+  - Contrato ejecutable de overlays: cada `overlays/<nombre>/aplicar.mjs`
+    recibe la ruta del vendor, es idempotente, se auto-verifica y falla si
+    la forma del archivo cambió (pin movido — PC-F-G.4). El overlay
+    `plataforma-standalone` queda activo (inyecta `output: "standalone"`
+    como primera propiedad del `nextConfig`).
+  - Artefacto versionado por el pin (trazabilidad ADR-0004):
+    `dist/plataforma-standalone-995a8e4525db/` (128,9 MiB) con
+    `MANIFEST.json` — SHA completo del pin, versión del shell, overlays
+    aplicados y comando de arranque (`node standalone/apps/plataforma/server.js`,
+    layout de monorepo pnpm).
+  - `scripts/humo-standalone.mjs`: la prueba del criterio de aceptación,
+    reproducible en local y CI — PostgreSQL efímero (initdb en temporal,
+    solo 127.0.0.1), migraciones del original, arranque del artefacto con
+    secretos efímeros en memoria y cinco sondeos HTTP: `/ingresar` 200 ·
+    `/panel` 3xx → `/ingresar` · `/gestion/api/health` 200 ·
+    `/gestion/api/auth/usuarios` 200 (Prisma `PrismaPg` → PostgreSQL local
+    por TCP — hipótesis del ADR-0002 probada) · `/precons` 200.
+  - Job `build` en la CI: reproduce build + humo en cada push con el
+    PostgreSQL de la imagen ubuntu del runner; almacén pnpm cacheado con
+    llave en el SHA del pin (mover el pin invalida la caché).
 - **PC-F-B.1 (vendor por pin) cerrada:**
   - `scripts/vendor.mjs`: materializa en `.vendor/` (gitignored) el clon
     exacto del SHA de `suite.pin.json` — idempotente (si ya existe y el SHA

@@ -52,12 +52,16 @@ El detalle técnico completo está en los
 ## Estado del desarrollo
 
 **Fase PC-F-0 y PC-F-A cerradas; PC-F-B (espique del runtime local) en
-curso: PC-F-B.1 cerrada** — `scripts/vendor.mjs` materializa el clon del
-monorepo original en el SHA exacto de `suite.pin.json` (idempotente,
-verificado en local y en la CI, solo-lectura hacia el original) y el primer
-overlay de build queda documentado (`overlays/`). El build standalone del
-shell (PC-F-B.2), el PostgreSQL embebido (B.3), el sidecar Node (B.4) y el
-humo offline (B.5) siguen según el
+curso: PC-F-B.1 y PC-F-B.2 cerradas.** El vendor del pin (`scripts/vendor.mjs`)
+y el build standalone del shell (`scripts/build.mjs`) producen el artefacto
+versionado por el SHA del pin — `dist/plataforma-standalone-995a8e4525db/`
+con su MANIFEST — aplicando el overlay `plataforma-standalone` y devolviendo
+el vendor prístino. El humo de aceptación lo demostró de punta a punta:
+`node standalone/apps/plataforma/server.js` sirve el shell en `127.0.0.1`
+contra un PostgreSQL efímero local, con la cadena Prisma `PrismaPg` → PG por
+TCP probada (ADR-0002) — todo reproducido por la CI (jobs `vendor` y
+`build`). Sigue el PostgreSQL embebido (B.3), el sidecar Node (B.4) y el
+humo offline (B.5) según el
 [Plan Maestro](docs/planificacion/Plan-Maestro.md). El puntero vivo de
 «dónde continuar» está en
 [`docs/bitacora/ESTADO-ACTUAL.md`](docs/bitacora/ESTADO-ACTUAL.md).
