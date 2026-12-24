@@ -1,15 +1,17 @@
 # =============================================================================
-# CI — Higiene del repositorio + vendor del pin (fases PC-F-A / PC-F-B.1)
+# CI — Higiene del repositorio + vendor del pin + build standalone (PC-F-A / PC-F-B)
 # =============================================================================
 # Flujo continuo del repo construchub-suite-pc. La fase PC-F-A valida:
 # documentación viva, estructura, secretos y convención de commits
 # (directrices 3-8 de AGENTS.md). Desde PC-F-B.1, además, el job `vendor`
-# reproduce el clon del pin y verifica el SHA (criterio de aceptación de la
-# sección: vendor reproducible en local y CI, SHA byte a byte).
+# reproduce el clon del pin y verifica el SHA. Desde PC-F-B.2, el job
+# `build` produce el artefacto standalone versionado por el pin y corre el
+# humo de aceptación: PG efímero del runner + node server.js en 127.0.0.1
+# (criterio de la sección, reproducible en local con los mismos scripts).
 #
-# El plan maestro agrega jobs por fase: en PC-F-B se suman los de TS/Rust
-# (lint, typecheck, test, build) y en PC-F-F el empaquetado (release.yml).
-# Cada adición se hace por PR con su sección del plan.
+# El plan maestro agrega jobs por fase: en PC-F-C se suman los de Rust
+# (fmt/clippy) y en PC-F-F el empaquetado (release.yml). Cada adición se
+# hace por PR con su sección del plan.
 #
 # Los nombres de los jobs son estables a propósito: la protección de `main`
 # los exige como checks obligatorios.
@@ -74,3 +76,34 @@ jobs:
         run: node scripts/vendor.mjs
       - name: Idempotencia — la segunda corrida no re-clona nada
         run: node scripts/vendor.mjs
+
+  # PC-F-B.2 (criterio de aceptación): construye el artefacto standalone de
+  # apps/plataforma desde el vendor pineado (overlays aplicados y revertidos,
+  # artefacto versionado por el SHA del pin) y corre el humo: el servidor del
+  # artefacto sirve el shell en 127.0.0.1 contra un PostgreSQL efímero del
+  # propio runner (los binarios vienen en la imagen ubuntu — los localiza
+  # scripts/humo-standalone.mjs). Peso/tiempo: el job dura minutos porque el
+  # original es un monorepo completo; el almacén pnpm se cachea con llave en
+  # el SHA del pin (mover el pin invalida — ADR-0004), así las corridas
+  # repetidas solo pagan el next build. Sin secretos (directriz 2): el humo
+  # genera sus secretos efímeros en memoria (patrón PC-F-B.4).
+  build:
+    name: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Clonar el repositorio
+        uses: actions/checkout@v7
+      - name: Preparar Node 26 (motor del workspace de la suite)
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - name: Cachear el almacén pnpm del pin
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/share/pnpm/store
+          key: pnpm-pin-${{ hashFiles('suite.pin.json') }}
+      - name: Build standalone (vendor → overlays → install → build → artefacto → reversión)
+        run: node scripts/build.mjs
+      - name: Humo de aceptación (PG efímero + server.js en 127.0.0.1 + sondeos)
+        run: node scripts/humo-standalone.mjs

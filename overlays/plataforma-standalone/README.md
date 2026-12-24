@@ -2,8 +2,8 @@
 
 **Sección del plan que lo aplica:** PC-F-B.2 (build standalone de
 `apps/plataforma`).
-**Estado:** documentado en PC-F-B.1; su aplicación llega con el script de
-build de PC-F-B.2.
+**Estado:** **activo** — `scripts/build.mjs` lo ejecuta (`aplicar.mjs`) en
+cada build y revierte el vendor al terminar.
 
 ## Qué toca
 
@@ -41,19 +41,21 @@ como `node .next/standalone/server.js` sirviendo en `127.0.0.1`.
 
 ## Cómo se aplica (y cómo se revierte)
 
-- **Aplicación:** el script de build de PC-F-B.2 inyecta la línea
-  `output: "standalone"` en el `nextConfig` del vendor **antes** de correr
-  `pnpm build` de `apps/plataforma` (el build del original ya corre
-  `prisma generate` con sus dos schemas y `next build`; el overlay no toca
-  esos pasos).
+- **Aplicación:** `scripts/build.mjs` (PC-F-B.2) ejecuta el
+  `aplicar.mjs` de esta carpeta contra el clon vendor: inyecta la línea
+  `output: "standalone"` como primera propiedad del `nextConfig` **antes**
+  de correr el build de `apps/plataforma` (que ya trae sus pasos de Prisma
+  y su verificación de rutas dinámicas; el overlay no toca esos pasos). El
+  `aplicar.mjs` es idempotente y verifica su propio resultado.
 - **Reversión:** al terminar el build, `git checkout -- .` dentro del vendor
   deja el árbol prístino en el SHA del pin otra vez — la identidad del commit
   materializado nunca cambia y `scripts/vendor.mjs` lo verifica en la
   siguiente corrida (aviso de «árbol con cambios» solo mientras un build está
   en curso).
 - **Verificación:** el artefacto standalone queda versionado con el SHA del
-  pin (criterio de B.2), así que un artefacto siempre es trazable al overlay
-  exacto de esta carpeta que lo produjo.
+  pin (criterio de B.2) y su `MANIFEST.json` asienta los overlays aplicados:
+  un artefacto siempre es trazable al overlay exacto de esta carpeta que lo
+  produjo.
 
 ## Qué NO hace este overlay
 
