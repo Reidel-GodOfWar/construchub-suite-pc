@@ -6,7 +6,8 @@
 #   - npm  → restaurado en PC-F-B.1: existe package.json (scripts de
 #     pegamento, sin dependencias externas a propósito — dependabot lo
 #     vigila para cuando el build del escritorio agregue las suyas).
-#   - cargo → PC-F-C.1 (src-tauri/Cargo.toml de la cáscara)
+#   - cargo → restaurado en PC-F-C.1: existe src-tauri/Cargo.toml con su
+#     Cargo.lock sellado — la cáscara Rust de Tauri 2.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -18,6 +19,13 @@ updates:
       prefix: "chore"
   - package-ecosystem: npm
     directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    commit-message:
+      prefix: "chore"
+  - package-ecosystem: cargo
+    directory: /src-tauri
     schedule:
       interval: weekly
       day: monday

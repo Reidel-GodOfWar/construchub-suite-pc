@@ -1,0 +1,37 @@
+<!doctype html>
+<!--
+  QUÉ: página local de ARRANQUE de la cáscara — la primera superficie que ve
+  el usuario al abrir ConstrucHub Suite PC mientras el runtime local se
+  prepara (PostgreSQL → migraciones → servidor de la suite).
+  POR QUÉ: PC-F-C.1 andamia la cáscara con una página estática; PC-F-C.2 la
+  conectará al sidecar Node (contrato «SIDECAR_LISTO <url>») apuntando la
+  WebView a la suite servida en 127.0.0.1, y PC-F-C.4 sumará aquí las
+  páginas de estado y diagnóstico.
+  CONVENCIÓN: sin un solo atributo de estilo ni script inline — la CSP de
+  tauri.conf.json solo permite assets locales ('self'); todo lo visual vive
+  en arranque.css y el logo en logo.svg. Español de Cuba en todo lo visible.
+-->
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ConstrucHub Suite PC — Arranque</title>
+  <link rel="stylesheet" href="arranque.css" />
+  <link rel="icon" type="image/svg+xml" href="logo.svg" />
+</head>
+<body>
+  <main class="arranque">
+    <img class="arranque-logo" src="logo.svg" alt="ConstrucHub Suite PC" width="112" height="112" />
+    <h1 class="arranque-titulo">ConstrucHub Suite PC</h1>
+    <p class="arranque-estado" role="status">
+      <span class="arranque-aro" aria-hidden="true"></span>
+      Iniciando la suite local…
+    </p>
+    <p class="arranque-sub">La base de datos y el servidor de la suite se preparan en su equipo. Esta ventana no necesita internet: todo trabaja de forma local.</p>
+    <footer class="arranque-pie">
+      <span>100 % offline · datos locales</span>
+      <span>versión 0.1.0</span>
+    </footer>
+  </main>
+</body>
+</html>

@@ -1,0 +1,47 @@
+# =============================================================================
+# CÁSCARA TAURI 2 DE CONSTRUCHUB SUITE PC — manifiesto de Cargo (PC-F-C.1)
+# =============================================================================
+# QUÉ: define el crate Rust de la cáscara nativa de escritorio (ADR-0001):
+# la ventana WebView2 que sirve la suite tal cual y, desde PC-F-C.2, la
+# orquestación del runtime local fiel (ADR-0002).
+# POR QUÉ: este repo solo contiene la capa de pegamento (ADR-0004) — la
+# lógica de negocio vive en el monorepo original pineado; por eso las
+# dependencias son mínimas a propósito: cada una nueva tiene que justificar
+# su lugar en el plan maestro.
+# CONVENCIÓN: version = "2" (línea estable de Tauri 2, la mayor dentro de la
+# serie que fija ADR-0001); el lock exacto de todo el grafo queda sellado en
+# Cargo.lock, que se commitea como en toda aplicación Rust.
+# =============================================================================
+
+[package]
+name = "construchub-suite-pc"
+version = "0.1.0"
+description = "Cáscara nativa (Tauri 2) de la suite ConstrucHub · PreconsNav · Control de Obra: orquesta el runtime local fiel y sirve la suite intacta en WebView2, 100 % offline."
+authors = ["Reidel Alcántara Castellano <reidelalcantarac@gmail.com>"]
+license = "MIT"
+repository = "https://github.com/Reidel-GodOfWar/construchub-suite-pc"
+edition = "2021"
+
+# QUÉ: la lógica de la cáscara se compila también como librería (el binario
+# real es delgado: src/main.rs solo delega aquí).
+# POR QUÉ: es el andamio canónico de Tauri 2 — mantener las tres formas de
+# crate deja el terreno listo por si el orquestador pide compilar para
+# móvil más adelante, sin restructurar nada del código escrito.
+[lib]
+name = "construchub_suite_pc_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+# QUÉ: tauri-build valida tauri.conf.json (ventana, CSP, iconos), incrusta
+# los assets de paginas/ y prepara el contexto de compilación.
+# POR QUÉ: así una configuración malformada rompe la COMPILACIÓN y la CI la
+# caza sin abrir ventana alguna (criterio de aceptación de PC-F-C.1).
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+# QUÉ: el núcleo de Tauri 2: ventana, WebView, gestión de eventos y
+# capacidades. Sin plugins todavía — ninguno está justificado por el plan
+# hasta la fase de empaquetado (updater, PC-F-F.2) o el diagnóstico.
+# POR QUÉ "features = []": mínimo privilegio también en dependencias;
+# cuando PC-F-C.2/C.4 necesiten más superficie, se suma con su sección.
+tauri = { version = "2", features = [] }

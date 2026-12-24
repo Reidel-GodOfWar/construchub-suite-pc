@@ -1,0 +1,6 @@
+{
+  "identifier": "principal",
+  "description": "Capacidades de la ventana «principal» de la cáscara: solo el conjunto núcleo de Tauri (eventos, ventana, aplicación). Las páginas locales de la cáscara aún no usan el IPC — PC-F-C.2 (orquestación) y PC-F-C.4 (diagnóstico) ampliarán exactamente aquí lo que necesiten, permiso a permiso (mínimo privilegio).",
+  "windows": ["principal"],
+  "permissions": ["core:default"]
+}

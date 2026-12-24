@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Logo de ConstrucHub Suite PC">
+  <!--
+    QUÉ: logo de la cáscara: placa azul profunda con casco de obra en ámbar.
+    POR QUÉ: identifica la suite de la construcción a cualquier tamaño (SVG
+    vectorial, incrustado en el binario junto al resto de paginas/); los
+    iconos del instalador (icons/) son el mismo diseño renderizado a PNG/ICO.
+    CONVENCIÓN: sin dependencias externas (offline total, CSP img-src 'self').
+  -->
+  <rect x="0" y="0" width="128" height="128" rx="28" fill="#0e2a47" />
+  <!-- Cúpula del casco -->
+  <path d="M 36 78 A 28 28 0 0 1 92 78 Z" fill="#f6a21b" />
+  <!-- Nervadura central del casco -->
+  <path d="M 61 51 Q 64 48 67 51 L 67 78 L 61 78 Z" fill="#d98c0f" />
+  <!-- Ala del casco -->
+  <rect x="26" y="78" width="76" height="10" rx="5" fill="#f6a21b" />
+  <!-- Línea de suelo -->
+  <rect x="38" y="98" width="52" height="6" rx="3" fill="#7d92ab" />
+</svg>

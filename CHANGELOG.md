@@ -8,6 +8,33 @@ refleja en la vista «Novedades» de la app (directriz 5 de AGENTS.md).
 ## [Sin publicar]
 
 ### Agregado
+- **PC-F-C.1 (andamio de la cáscara Tauri 2) cerrada — primer código Rust
+  del repo (ADR-0001):**
+  - `src-tauri/` con la forma canónica de Tauri 2: binario delgado
+    (`src/main.rs` delega en la librería `src/lib.rs`), `build.rs` que
+    valida e incrusta la configuración en COMPILACIÓN, y `Cargo.lock`
+    sellado (378 paquetes, `tauri 2.13.1` — la mayor de la serie 2).
+  - `tauri.conf.json`: ventana «principal» 1440×900 (mínimo 1024×700)
+    centrada; **identifier propio del escritorio**
+    `cu.reidelalcantara.construchub-suite-pc`; **CSP apretada** a assets
+    locales (`'self'`) con `http://127.0.0.1:*` como única salida de red
+    (el runtime local de ADR-0002, puerto dinámico de B.4); bundle Windows
+    declarado (`nsis`+`msi`, español, bootstraper de WebView2) para que
+    PC-F-F solo lo ejecute.
+  - Página local estática de **arranque** (`paginas/arranque/`: HTML + CSS +
+    logo SVG, sin nada inline ni externo — la CSP y el offline lo exigen):
+    la superficie interina de la ventana; PC-F-C.2 la conecta al contrato
+    `SIDECAR_LISTO <url>` y PC-F-C.4 suma las páginas de diagnóstico.
+  - Iconos de la app (`icons/`: 32, 128, 128@2x e `icon.ico` multi-tamaño),
+    mismo diseño que el logo de arranque; generador en el repo
+    (`scripts/generar-iconos.py`, herramienta de diseño con Pillow — los
+    artefactos se commitean y la CI no necesita Python).
+  - CI: job `rust` (ubuntu: `cargo fmt --check` + `cargo clippy -D
+    warnings` con las librerías WebView de Tauri 2) y job `rust-windows`
+    (`cargo build` en windows-latest, la plataforma del producto — la
+    compilación que ADR-0001 comprometía); ecosistema **cargo** de
+    dependabot restaurado; la higiene `estructura` vigila los archivos
+    canónicos de la cáscara.
 - **PC-F-B.5 (humo offline end-to-end) cerrada — la propiedad central del
   proyecto demostrada (ADR-0002):**
   - `scripts/humo-offline.mjs`: monta el runtime local completo
@@ -112,13 +139,16 @@ refleja en la vista «Novedades» de la app (directriz 5 de AGENTS.md).
     (recordatorio de PC-F-A: se activa cuando existe el manifiesto).
 
 ### Planificado (siguientes hitos del Plan Maestro)
-- PC-F-B: espique del runtime local (vendor pineado, build standalone,
-  PostgreSQL embebido, sidecar Node, humo offline end-to-end).
-- PC-F-C: cáscara Tauri 2, orquestación de servicios, perfiles territoriales.
+- PC-F-B: cierre pendiente de B.3 (PostgreSQL embebido para Windows, sección
+  paralela independiente).
+- PC-F-C: orquestación Rust del runtime (C.2), perfiles territoriales (C.3),
+  páginas de estado y diagnóstico (C.4), vista «Novedades» (C.5).
 - PC-F-D: persistencia local (migraciones al primer arranque, respaldos,
   adaptador local de adjuntos).
 - PC-F-E: sincronización territorial opcional con Neon.
 - PC-F-F: instaladores NSIS/MSI + auto-actualización + `release.yml`.
+- PC-F-G: endurecimiento y cierre (e2e offline en CI, suite de pruebas del
+  pegamento, guía final, ventana de actualización del pin).
 
 ## [0.1.0] — 2026-12-24
 

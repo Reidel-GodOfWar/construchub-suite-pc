@@ -65,7 +65,7 @@ construchub-suite-pc/
 ├── sidecar/                  # runtime Node del escritorio (PC-F-B.4): arranca el
 │                             # artefacto standalone con base local, secretos de
 │                             # sesión del usuario y guarda de salud (API + CLI)
-├── src-tauri/                # cáscara Tauri 2 (llega en PC-F-C)
+├── src-tauri/                # cáscara Tauri 2 (andamio de PC-F-C.1)
 ├── scripts/                  # scripts de build/CI (vendor, higiene, empaquetado)
 ├── overlays/                 # pegamento de build sobre el vendor (ADR-0004 §3)
 ├── docs/

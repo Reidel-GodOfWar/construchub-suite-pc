@@ -1,0 +1,100 @@
+/* =============================================================================
+   ARRANQUE DE LA CÁSCARA — estilos de la página de arranque (PC-F-C.1)
+   =============================================================================
+   QUÉ: apariencia de la pantalla de arranque de ConstrucHub Suite PC:
+   fondo azul profundo de la marca, logo centrado, indicador de actividad y
+   pie con la versión.
+   POR QUÉ: es la primera impresión de la aplicación: debe verse nativa y
+   sobria, y no puede depender de NADA externo (fuentes, imágenes o estilos
+   remotos) — la app es 100 % offline y la CSP de tauri.conf.json solo
+   permite assets locales ('self'). La tipografía es la pila del sistema.
+   CONVENCIÓN: clases prefijadas con «arranque-» para no chocar con los
+   estilos de la suite cuando la WebView apunte a 127.0.0.1 (PC-F-C.2);
+   cero estilos inline en el HTML (la CSP los bloquearía).
+   ========================================================================== */
+
+/* Retoque base: sin márgenes del navegador, alto completo de la ventana. */
+html,
+body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+}
+
+/* Escena completa: la ventana mide 1440×900 (mínimo 1024×700) y el contenido
+   se centra en ambos ejes para que el arranque se vea igual en cualquier
+   tamaño dentro de ese rango. */
+body {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #0e2a47;
+  color: #f4f7fb;
+  font-family: "Segoe UI", "Tahoma", system-ui, sans-serif;
+}
+
+.arranque {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  max-width: 560px;
+  padding: 0 32px 0 32px;
+}
+
+.arranque-logo {
+  width: 112px;
+  height: 112px;
+}
+
+.arranque-titulo {
+  margin: 24px 0 8px 0;
+  font-size: 30px;
+  font-weight: 600;
+  letter-spacing: 0.4px;
+}
+
+/* Estado en vivo del arranque: texto + aro giratorio en ámbar (el color de
+   obra de la marca). role="status" en el HTML anuncia el cambio a los
+   lectores de pantalla. */
+.arranque-estado {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  font-size: 17px;
+  color: #ffd48a;
+}
+
+/* Aro de actividad: solo CSS (animación permitida por la CSP — no hay
+   scripts en la página ni los habrá). */
+.arranque-aro {
+  width: 18px;
+  height: 18px;
+  border: 3px solid rgba(246, 162, 27, 0.25);
+  border-top-color: #f6a21b;
+  border-radius: 50%;
+  animation: arranque-girar 0.9s linear infinite;
+}
+
+@keyframes arranque-girar {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.arranque-sub {
+  margin: 14px 0 0 0;
+  font-size: 14.5px;
+  line-height: 1.6;
+  color: #b9c8da;
+}
+
+/* Pie discreto: identidad del producto (offline, versión) sin distraer. */
+.arranque-pie {
+  display: flex;
+  gap: 24px;
+  margin-top: 56px;
+  font-size: 12.5px;
+  color: #7d92ab;
+}
