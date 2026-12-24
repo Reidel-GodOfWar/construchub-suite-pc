@@ -1,0 +1,29 @@
+# =============================================================================
+# MOTOR DE ORQUESTACIÓN DEL RUNTIME LOCAL — manifiesto de Cargo (PC-F-C.2)
+# =============================================================================
+# QUÉ: crate independiente y SIN DEPENDENCIAS EXTERNAS (std pelado) con la
+# secuencia del runtime local fiel (ADR-0002): PostgreSQL → migrate deploy →
+# sidecar → línea máquina SIDECAR_LISTO → manejable con apagado limpio.
+# POR QUÉ separado del crate de la cáscara: la orquestación es lógica de
+# procesos pura (spawn, tuberías, reintentos, topes) que no necesita a Tauri;
+# viva en su propio crate se prueba con `cargo test` en CUALQUIER entorno
+# con Rust y Node — sin las librerías de WebView que la cáscara exige en
+# Linux. La cáscara (src-tauri) la consume como dependencia de ruta y le
+# suma la ventana (navegar la WebView, apagado al cerrar).
+# CONVENCIÓN: mismo mínimo privilegio del grafo que fija el crate raíz
+# (ADR-0001/C.1): cero crates externos, cero features; cada dependencia
+# nueva de este crate tendría que justificar su sección del plan.
+# =============================================================================
+[package]
+name = "construchub-orquestacion"
+version = "0.1.0"
+description = "Motor de orquestación del runtime local fiel de ConstrucHub Suite PC: guarda de PostgreSQL con reintentos, migraciones del original, sidecar Node con contrato SIDECAR_LISTO y apagado limpio — std puro, sin la cáscara."
+authors = ["Reidel Alcántara Castellano <reidelalcantarac@gmail.com>"]
+license = "MIT"
+edition = "2021"
+publish = false
+
+[dependencies]
+# Nada a propósito: std cubre procesos, tuberías, TCP y tiempo. Así el motor
+# compila en segundos en cualquier runner (los jobs de la CI no necesitan
+# librerías de WebView para probar la orquestación).

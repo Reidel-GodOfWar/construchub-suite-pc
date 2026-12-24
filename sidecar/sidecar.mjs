@@ -21,8 +21,13 @@
 //   - UNA línea máquina al quedar listo:  SIDECAR_LISTO http://127.0.0.1:<puerto>
 //     (grep-able: la cáscara Tauri espera esa línea y con esa URL abre la
 //     WebView — nada más tiene que saber de Next.js).
-//   - Códigos de salida: 0 apagado limpio (SIGINT/SIGTERM) · 1 fallo de
-//     arranque (con diagnóstico en el registro) · 2 uso incorrecto del CLI.
+//   - Apagado limpio (código 0) por TRES disparadores equivalentes:
+//     SIGINT/SIGTERM (POSIX) · cierre de la tubería de stdin cuando stdin
+//     viene PIPEADO (la señal de la cáscara Tauri en Windows, donde las
+//     señales POSIX no existen — PC-F-C.2; y la red de seguridad contra un
+//     padre muerto: el SO cierra la tubería y el sidecar se apaga solo).
+//   - Códigos de salida: 0 apagado limpio · 1 fallo de arranque (con
+//     diagnóstico en el registro) · 2 uso incorrecto del CLI.
 //
 // POR QUÉ un sidecar Node y no meterlo en Rust directo: el original corre
 // sobre Node 26 (mismo motor del build); mantener el arranque en Node evita
@@ -114,6 +119,8 @@ function textoAyuda() {
     '  --ayuda                 esta ayuda',
     '',
     'Entorno reconocido: DATABASE_URL, CONSTRUHUB_ARTEFACTO, CONSTRUHUB_CONFIG_DIR.',
+    'Apagado limpio: SIGINT/SIGTERM, o cierre de stdin cuando viene por tubería',
+    '  (la señal de la cáscara Tauri en Windows — PC-F-C.2).',
     'Salida: 0 apagado limpio · 1 fallo de arranque · 2 uso incorrecto.',
   ].join('\n')
 }
@@ -249,6 +256,24 @@ if (esEntradaDirecta) {
   }
   process.on('SIGINT', () => void apagar('SIGINT'))
   process.on('SIGTERM', () => void apagar('SIGTERM'))
+
+  // APAGADO POR CIERRE DE STDIN (extensión del contrato para PC-F-C.2):
+  // QUÉ: si stdin llega por TUBERÍA (no TTY), se vigila su cierre — el EOF
+  // dispara el MISMO apagado limpio que SIGINT/SIGTERM (código 0).
+  // POR QUÉ: la cáscara Tauri (Rust) mantiene la punta de escritura de esta
+  // tubería y las señales POSIX NO existen en Windows, el SO del producto:
+  // cerrar la tubería ES la señal de apagado del escritorio. Es además la
+  // red de seguridad contra padres muertos: si la cáscara revienta, el SO
+  // cierra la tubería y este proceso se apaga solo — jamás queda un sidecar
+  // huérfano escuchando en un puerto de la máquina del usuario.
+  // CONVENCIÓN: el contrato sellado en B.4 (línea SIDECAR_LISTO + códigos
+  // 0/1/2) no cambia — esta puerta solo añade un disparador de apagado. En
+  // terminal (TTY) no se registra: el Ctrl+C del SIGINT sigue siendo la vía.
+  if (!process.stdin.isTTY) {
+    process.stdin.resume() // deja fluir la tubería: sin consumidor de datos, el único evento que importa es el EOF
+    process.stdin.on('end', () => void apagar('cierre de stdin'))
+    process.stdin.on('close', () => void apagar('cierre de stdin'))
+  }
 
   try {
     const arranque = await arrancarSidecar({

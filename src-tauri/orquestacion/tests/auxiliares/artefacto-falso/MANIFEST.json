@@ -1,0 +1,9 @@
+{
+  "artefacto": "artefacto-falso",
+  "generado": "fixture-de-pruebas (no generado por build.mjs)",
+  "pin": { "repo": "fixture", "sha": "0000000000000000000000000000000000000000", "fecha_pin": "2026-12-25", "descripcion": "Fixture del contrato de PC-F-C.2: la forma mínima que artefacto.mjs valida (MANIFEST.json + standalone/apps/plataforma/server.js) con un servidor que solo responde /gestion/api/health. Lo usan las pruebas de contrato de la orquestación; la de ciclo de vida usa el artefacto REAL del pin." },
+  "plataforma_version": "falsa",
+  "overlays_aplicados": [],
+  "comando_arranque": "node standalone/apps/plataforma/server.js",
+  "nota": "Fixture de pruebas — jamás se distribuye ni se usa fuera de tests/."
+}

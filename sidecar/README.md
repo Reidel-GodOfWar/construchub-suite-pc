@@ -37,15 +37,23 @@ del pin actual) · `--config-dir <ruta>` (default: configuración canónica del
 SO) · `--puerto <n>` (default: dinámico libre) · `--intervalo-salud <ms>` ·
 `--tope-salud <seg>` · `--ayuda`.
 
-## Contrato de salida (lo que PC-F-C.2 consumirá desde Rust)
+## Contrato de salida (lo que PC-F-C.2 consume desde Rust)
 
 - Progreso humano: líneas `· …` y `servidor> …` (registro del hijo reemitido).
 - **Una línea máquina al quedar listo: `SIDECAR_LISTO http://127.0.0.1:<puerto>`**
   — grep-able, con la URL definitiva. La cáscara Tauri no necesita saber nada
   de Next.js: lanzar este proceso, esperar esa línea, abrir la WebView con esa
   URL y tumbar el proceso al cerrar la ventana.
-- Códigos de salida: `0` apagado limpio (SIGINT/SIGTERM) · `1` fallo de
-  arranque (diagnóstico en el registro) · `2` uso incorrecto del CLI.
+- Apagado limpio (código 0) por TRES disparadores equivalentes:
+  `SIGINT`/`SIGTERM` (POSIX) y **cierre de la tubería de stdin cuando stdin
+  viene pipeado** — la señal que usa la cáscara Tauri en Windows, donde las
+  señales POSIX no existen (extensión del contrato en PC-F-C.2). Ese mismo
+  mecanismo es la red de seguridad contra un padre muerto: si la cáscara
+  revienta, el SO cierra la tubería y el sidecar se apaga solo — sin
+  huérfanos escuchando en puertos del usuario. En terminal (TTY) la puerta
+  de stdin no se registra: Ctrl+C sigue siendo la vía.
+- Códigos de salida: `0` apagado limpio · `1` fallo de arranque (con
+  diagnóstico en el registro) · `2` uso incorrecto del CLI.
 
 ## Reglas fijas del módulo
 
@@ -79,10 +87,16 @@ intactos (B1–B6). La CI la corre en el job `build` después del humo.
 
 ## Pendientes que conectan aquí
 
+- **PC-F-C.2** (orquestación Rust): YA CONSUME este contrato — el motor
+  `src-tauri/orquestacion/` lanza este proceso, espera la línea
+  `SIDECAR_LISTO`, apunta la WebView y cierra stdin para apagar limpio; su
+  prueba de contrato (sidecar real + artefacto falso) y la de ciclo de vida
+  (20 arranques reales) viven en `src-tauri/orquestacion/tests/`.
 - **PC-F-B.3** (PostgreSQL embebido para Windows): hoy el sidecar recibe
   cualquier PG local por TCP; cuando B.3 aterrice, su clúster en
   `%APPDATA%` entrará por esta misma puerta (`--pg-url`).
 - **PC-F-D.1** (primer arranque por perfil): las migraciones siguen en el
   vendor; D.1 las empaqueta para el arranque del escritorio.
 - **PC-F-C.3** (perfiles territoriales): `perfiles.json` vivirá junto a
-  `secretos.json` en el mismo directorio de configuración.
+  `secretos.json` en el mismo directorio de configuración — y sustituirá la
+  puerta interina `CONSTRUHUB_PG_URL` que usa hoy la cáscara.

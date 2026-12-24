@@ -8,6 +8,54 @@ refleja en la vista «Novedades» de la app (directriz 5 de AGENTS.md).
 ## [Sin publicar]
 
 ### Agregado
+- **PC-F-C.2 (orquestación Rust del runtime) cerrada — el criterio de la
+  sección verificado: ciclo de vida completo estable en 20 arranques
+  consecutivos (34,1 s, 20/20):**
+  - `src-tauri/orquestacion/` — **el motor del runtime, crate Rust std puro**
+    (cero dependencias externas): ejecuta la secuencia del Plan Maestro
+    (PostgreSQL → `migrate deploy` → sidecar → WebView) consumiendo el
+    contrato sellado por B.4 — guarda de PostgreSQL con reintentos TCP,
+    migraciones idempotentes del vendor (`pnpm exec prisma migrate deploy`,
+    dueño único el original hasta PC-F-D.1), lanzamiento de
+    `node sidecar/sidecar.mjs --pg-url …` con registro en anillo enmudecido
+    (directriz 2), espera de la línea máquina `SIDECAR_LISTO <url>` con tope
+    global, vigilancia de la vida del proceso y cancelación externa. Por qué
+    crate aparte de la cáscara: se prueba con `cargo test` donde haya Rust y
+    Node, sin las librerías de WebView que Tauri 2 exige en Linux.
+  - `src-tauri/src/lib.rs` — **el pegamento con la ventana**: el arranque
+    corre en un hilo propio mientras la página de arranque de C.1 sigue
+    visible; al llegar `SIDECAR_LISTO` la WebView navega a la URL validada
+    (solo `http://127.0.0.1:<puerto>` — la CSP no permite otra cosa); al
+    cerrar la ventana (`RunEvent::Exit`) el runtime se apaga limpio:
+    cancelación del arranque en curso + cierre de la tubería de stdin +
+    espera del código 0 (kill solo como último recurso). Puertas
+    documentadas de fase: `CONSTRUHUB_RAIZ` (raíz del repo),
+    `CONSTRUHUB_PG_URL` (base local — interina hasta los perfiles de C.3 y
+    el clúster embebido de B.3).
+  - **Contrato del sidecar extendido (sin romper el sellado en B.4):**
+    apagado limpio por **cierre de stdin pipeado** (EOF) — la señal que la
+    cáscara puede enviar en Windows, donde las señales POSIX no existen, y
+    la red de seguridad contra un padre muerto: si la cáscara revienta, el
+    SO cierra la tubería y el sidecar se apaga solo (código 0, sin
+    huérfanos en puertos del usuario). En terminal (TTY) no se registra:
+    Ctrl+C sigue siendo la vía.
+  - **Pruebas de la orquestación (directriz 3), vivas en el crate:**
+    `tests/contrato-sidecar.rs` — 5 verificaciones del contrato consumido
+    (camino feliz y fallo contra el SIDECAR REAL con el artefacto falso
+    `auxiliares/artefacto-falso/` inyectado por `CONSTRUHUB_ARTEFACTO`;
+    tope, cancelación y muerte tras listo contra el `auxiliares/
+    sidecar-falso.mjs` determinista) + 7 unitarias del motor (análisis de
+    URL, guarda anti-Neon espejo, enmudecido de claves, puertos). La CI la
+    corre en el job `rust` (solo exige Node). `tests/ciclo-vida.rs` — **el
+    criterio de la sección, ejecutable**: 20 arranques de la secuencia de
+    PRODUCTO completa contra el artefacto real del pin + PG efímero del
+    runner, cada uno verificado independiente (salud 200 por HTTP propio,
+    cierre limpio código 0, puerto muerto, secretos reutilizados). La CI la
+    corre en el job `build` (que ya tiene vendor + artefacto + PG + pnpm);
+    el motor es std puro, así que ese job no necesita librerías de WebView.
+  - CI: `rust` suma Node 26 + `cargo clippy --workspace` + la prueba de
+    contrato; `build` suma el toolchain de Rust + la prueba de ciclo de
+    vida. La higiene `estructura` vigila los archivos canónicos del motor.
 - **PC-F-C.1 (andamio de la cáscara Tauri 2) cerrada — primer código Rust
   del repo (ADR-0001):**
   - `src-tauri/` con la forma canónica de Tauri 2: binario delgado
@@ -141,8 +189,8 @@ refleja en la vista «Novedades» de la app (directriz 5 de AGENTS.md).
 ### Planificado (siguientes hitos del Plan Maestro)
 - PC-F-B: cierre pendiente de B.3 (PostgreSQL embebido para Windows, sección
   paralela independiente).
-- PC-F-C: orquestación Rust del runtime (C.2), perfiles territoriales (C.3),
-  páginas de estado y diagnóstico (C.4), vista «Novedades» (C.5).
+- PC-F-C: perfiles territoriales (C.3), páginas de estado y diagnóstico
+  (C.4), vista «Novedades» (C.5).
 - PC-F-D: persistencia local (migraciones al primer arranque, respaldos,
   adaptador local de adjuntos).
 - PC-F-E: sincronización territorial opcional con Neon.
