@@ -1,0 +1,60 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "ConstrucHub Suite PC",
+  "version": "0.1.0",
+  "identifier": "cu.reidelalcantara.construchub-suite-pc",
+  "build": {
+    "frontendDist": "paginas"
+  },
+  "app": {
+    "withGlobalTauri": false,
+    "windows": [
+      {
+        "label": "principal",
+        "title": "ConstrucHub Suite PC",
+        "url": "/arranque/index.html",
+        "width": 1440,
+        "height": 900,
+        "minWidth": 1024,
+        "minHeight": 700,
+        "center": true,
+        "resizable": true
+      }
+    ],
+    "security": {
+      "csp": {
+        "default-src": "'self'",
+        "script-src": "'self'",
+        "style-src": "'self'",
+        "img-src": "'self' data:",
+        "font-src": "'self'",
+        "connect-src": "'self' http://127.0.0.1:*"
+      }
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis", "msi"],
+    "publisher": "Reidel Alcántara Castellano",
+    "shortDescription": "Suite de la construcción 100 % offline para Windows",
+    "longDescription": "ConstrucHub · PreconsNav · Control de Obra como aplicación de escritorio: la misma suite de la construcción en Cuba, funcionando sin ninguna conexión a internet, con persistencia 100 % local y sincronización territorial opcional.",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.ico"
+    ],
+    "windows": {
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper"
+      },
+      "nsis": {
+        "languages": ["Spanish"],
+        "displayLanguageSelector": false
+      },
+      "wix": {
+        "language": "es-ES"
+      }
+    }
+  }
+}

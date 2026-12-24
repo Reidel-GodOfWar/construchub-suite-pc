@@ -52,23 +52,21 @@ El detalle técnico completo está en los
 ## Estado del desarrollo
 
 **Fase PC-F-0 y PC-F-A cerradas; PC-F-B (espique del runtime local) en
-curso: B.1, B.2, B.4 y B.5 cerradas — solo falta B.3 (PostgreSQL
-embebido) para el hito M2.** El vendor del pin (`scripts/vendor.mjs`) y
-el build standalone del shell (`scripts/build.mjs`) producen el artefacto
-versionado por el SHA del pin —
-`dist/plataforma-standalone-995a8e4525db/` con su MANIFEST — aplicando el
-overlay `plataforma-standalone` y devolviendo el vendor prístino. El humo
-de B.2 demostró el artefacto, **el sidecar Node (`sidecar/`, B.4) lo
-convirtió en producto** (secretos de sesión al primer arranque en
-`%APPDATA%`, puerto dinámico, guarda de salud, contrato `SIDECAR_LISTO
-<url>` para la cáscara Tauri) y **el humo offline end-to-end
-(`scripts/humo-offline.mjs`, B.5) demostró la propiedad central del
-proyecto**: ingresar → panel → `/gestion`, `/precons`, `/obra` con la
-sesión de usuario creada, usada y revocada contra el runtime local **con
-la red cortada de verdad** (namespace solo-loopback, 14/14 verificaciones
-verdes — evidencia en la bitácora de la sesión 5). Todo reproducido por
-la CI (jobs `vendor` y `build`). Sigue el PostgreSQL embebido (B.3, en
-paralelo) y la fase PC-F-C (cáscara Tauri) según el
+curso con B.1, B.2, B.4 y B.5 cerradas — solo falta B.3 (PostgreSQL
+embebido, sección paralela) para el hito M2 — y fase PC-F-C (cáscara
+Tauri 2) arrancada con C.1 cerrada.** El humo offline end-to-end de B.5
+demostró la propiedad central del proyecto (ADR-0002): ingresar → panel →
+`/gestion`, `/precons`, `/obra` con la sesión creada, usada y revocada
+contra el runtime local, **con la red cortada de verdad** (14/14
+verificaciones — evidencia en la bitácora de la sesión 5), y todo
+reproducido por la CI (jobs `vendor` y `build`). **La cáscara nativa ya
+está andamiada** (`src-tauri/`, C.1): Tauri 2.13.1 con lock sellado,
+ventana 1440×900 (mín 1024×700), CSP apretada a assets locales +
+`127.0.0.1`, identifier propio `cu.reidelalcantara.construchub-suite-pc`,
+página local de arranque e iconos de marca; la CI compila la cáscara en
+`ubuntu-latest` (fmt + clippy estrictos) y en `windows-latest` (binario
+completo, la plataforma del producto). Sigue la orquestación del runtime
+desde Rust (PC-F-C.2: sidecar → `SIDECAR_LISTO` → WebView) según el
 [Plan Maestro](docs/planificacion/Plan-Maestro.md). El puntero vivo de
 «dónde continuar» está en
 [`docs/bitacora/ESTADO-ACTUAL.md`](docs/bitacora/ESTADO-ACTUAL.md).

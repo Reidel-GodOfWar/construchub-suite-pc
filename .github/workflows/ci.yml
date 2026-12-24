@@ -1,5 +1,5 @@
 # =============================================================================
-# CI — Higiene del repositorio + vendor del pin + build standalone (PC-F-A / PC-F-B)
+# CI — Higiene + vendor del pin + build standalone + cáscara Rust (PC-F-A/B/C)
 # =============================================================================
 # Flujo continuo del repo construchub-suite-pc. La fase PC-F-A valida:
 # documentación viva, estructura, secretos y convención de commits
@@ -17,10 +17,18 @@
 # runtime local. La corrida de la CI demuestra el FLUJO (red intacta);
 # la evidencia offline plena — red cortada de verdad con --red-cortada —
 # se documenta en la bitácora de la sesión con la corrida local del agente.
+# Desde PC-F-C.1, la cáscara Rust entra a la CI con DOS jobs:
+#   - `rust` (ubuntu): cargo fmt --check + cargo clippy -D warnings — el
+#     criterio de la sección, con las librerías de WebView que Tauri 2
+#     exige en Linux (webkit2gtk por apt).
+#   - `rust-windows` (windows-latest): cargo build del binario de la
+#     cáscara — la plataforma del producto (ADR-0001: «la CI compila en
+#     windows-latest, así que el repo no depende de la plataforma del
+#     desarrollador»). Sin empaquetar todavía: los instaladores llegan
+#     con release.yml en PC-F-F.4.
 #
-# El plan maestro agrega jobs por fase: en PC-F-C se suman los de Rust
-# (fmt/clippy) y en PC-F-F el empaquetado (release.yml). Cada adición se
-# hace por PR con su sección del plan.
+# El plan maestro agrega jobs por fase: en PC-F-F se suma el empaquetado
+# (release.yml). Cada adición se hace por PR con su sección del plan.
 #
 # Los nombres de los jobs son estables a propósito: la protección de `main`
 # los exige como checks obligatorios.
@@ -133,3 +141,62 @@ jobs:
       # de red solo-loopback) queda documentada en la bitácora de la sesión.
       - name: Humo offline end-to-end (ingresar → panel → módulos)
         run: node scripts/humo-offline.mjs
+
+  # PC-F-C.1 (criterio de aceptación): la cáscara Rust pasa el formato y los
+  # lints estrictos — cargo fmt --check + cargo clippy con warnings como
+  # errores. Tauri 2 en Linux exige las librerías de WebView (webkit2gtk):
+  # las instala apt antes de compilar (lista de prerrequisitos oficial de
+  # Tauri 2 para Debian/Ubuntu). El almacén de cargo se cachea por la
+  # versión del lock (Swatinem/rust-cache), así las corridas repetidas
+  # solo pagan lo nuevo. Sin secretos (directriz 2): compilar no los usa.
+  rust:
+    name: rust
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: src-tauri
+    steps:
+      - name: Clonar el repositorio
+        uses: actions/checkout@v7
+      - name: Preparar Rust estable (rustfmt + clippy)
+        uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          toolchain: stable
+          components: rustfmt, clippy
+      - name: Instalar librerías de WebView para Linux (prerrequisitos de Tauri 2)
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libxdo-dev libssl-dev librsvg2-dev
+      - name: Cachear el almacén de cargo de la cáscara
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - name: Formato de la cáscara (cargo fmt)
+        run: cargo fmt --all -- --check
+      - name: Lints estrictos de la cáscara (cargo clippy)
+        run: cargo clippy --all-targets -- -D warnings
+
+  # PC-F-C.1 (ADR-0001): el BINARIO de la cáscara se compila en la
+  # plataforma del producto — windows-latest con el toolchain MSVC real.
+  # Es la prueba más cercana a «app nativa» que la CI puede dar sin abrir
+  # ventana: si el enlace del binario falla, este job lo caza aquí y no en
+  # la máquina del usuario. Empaquetado e instaladores: PC-F-F (release.yml).
+  rust-windows:
+    name: rust-windows
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: src-tauri
+    steps:
+      - name: Clonar el repositorio
+        uses: actions/checkout@v7
+      - name: Preparar Rust estable
+        uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          toolchain: stable
+      - name: Cachear el almacén de cargo de la cáscara
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - name: Compilar el binario de la cáscara (cargo build)
+        run: cargo build

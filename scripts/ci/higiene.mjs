@@ -169,6 +169,23 @@ function validarEstructura() {
     problemas.push('no hay bitácora de sesión alguna (directriz 6)')
   }
 
+  // Cáscara Tauri 2 (PC-F-C.1): el andamio src-tauri/ es superficie de
+  // primera clase desde esta sección — config, manifiesto, fuentes, página
+  // de arranque, capacidades e iconos. Si algo falta o se mueve, la CI lo
+  // reporta ANTES de que la compilación de Rust (jobs `rust`/`rust-windows`)
+  // llegue a fallar por una ruta rota.
+  const cascara = [
+    'src-tauri/Cargo.toml', 'src-tauri/Cargo.lock', 'src-tauri/build.rs',
+    'src-tauri/tauri.conf.json', 'src-tauri/src/main.rs', 'src-tauri/src/lib.rs',
+    'src-tauri/capabilities/principal.json',
+    'src-tauri/paginas/arranque/index.html', 'src-tauri/paginas/arranque/arranque.css',
+    'src-tauri/icons/32x32.png', 'src-tauri/icons/128x128.png',
+    'src-tauri/icons/128x128@2x.png', 'src-tauri/icons/icon.ico',
+  ]
+  for (const archivo of cascara) {
+    if (!existsSync(archivo)) problemas.push(`falta el archivo de la cáscara: ${archivo}`)
+  }
+
   // Mecanismo de continuidad §0 presente en AGENTS.md.
   const agents = leerTexto('AGENTS.md') ?? ''
   if (!agents.includes('PARA CONTINUAR SIN PERDER EL HILO')) {
