@@ -10,7 +10,7 @@
 //   territorio no responde — guía específica de la base de datos)
 //   FalloPerfiles (registro perfiles.json) →  /fallo-perfiles/     (registro
 //   dañado — guía de reparación del archivo)
-//   Fallo::Sidecar/TopeArranque/Migraciones/UrlInvalida/Config…  →
+//   Fallo::Sidecar/TopeArranque/Migraciones/PreparacionBase/UrlInvalida/Config…  →
 //   /fallo-arranque/  (el arranque del runtime no completó — diagnóstico
 //   íntegro del motor)
 //   muerte tras quedar listo (esperar_muerte)  →  /fallo-muerte/   (la suite
@@ -119,11 +119,13 @@ pub fn pagina_de_fallo(fallo: &Fallo) -> Option<PaginaEstado> {
         // runtime se conmuta — la cáscara ya está saliendo de ahí.
         Fallo::Cancelado => None,
         // El resto (sidecar muerto antes del listo, tope agotado, migraciones,
-        // URL inválida, configuración) compone la página general de arranque
-        // con el diagnóstico del motor tal cual.
+        // preparación de la base del territorio, URL inválida, configuración)
+        // compone la página general de arranque con el diagnóstico del motor
+        // tal cual.
         Fallo::Sidecar { .. }
         | Fallo::TopeArranque { .. }
         | Fallo::Migraciones { .. }
+        | Fallo::PreparacionBase { .. }
         | Fallo::UrlInvalida { .. }
         | Fallo::Configuracion(_) => Some(PaginaEstado::ArranqueFallido),
     }
@@ -277,6 +279,17 @@ mod pruebas {
             pagina_de_fallo(&Fallo::Migraciones {
                 carpeta: ".vendor/apps/plataforma".into(),
                 salida: String::new(),
+            }),
+            Some(PaginaEstado::ArranqueFallido)
+        );
+
+        // La base del territorio no pudo prepararse (crearla / leer su estado
+        // de migraciones — PC-F-D.1): la general de arranque con el detalle
+        // del motor; la guía específica de la base queda para el fallo TCP
+        // (PgInalcanzable), que es el que el usuario puede resolver solo.
+        assert_eq!(
+            pagina_de_fallo(&Fallo::PreparacionBase {
+                detalle: "no se pudo crear la base del territorio".into(),
             }),
             Some(PaginaEstado::ArranqueFallido)
         );

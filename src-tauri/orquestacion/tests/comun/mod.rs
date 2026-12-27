@@ -225,6 +225,15 @@ impl ClusterEfimero {
     pub fn url(&self) -> String {
         format!("postgresql://suite@127.0.0.1:{}/postgres", self.puerto)
     }
+
+    /// URL de la base de un TERRITORIO concreto de este clúster: la forma de
+    /// perfiles.json desde PC-F-C.3 (una base POR territorio — ADR-0003),
+    /// sin contraseña (confianza local). La base NO hace falta que exista
+    /// todavía: la crea el paso de preparación del motor (PC-F-D.1) — así la
+    /// prueban las pruebas de migraciones del primer arranque por perfil.
+    pub fn url_con_base(&self, base: &str) -> String {
+        format!("postgresql://suite@127.0.0.1:{}/{base}", self.puerto)
+    }
 }
 
 impl Drop for ClusterEfimero {

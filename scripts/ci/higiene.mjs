@@ -200,20 +200,26 @@ function validarEstructura() {
   }
 
   // Motor de orquestación (PC-F-C.2): crate puro (std, sin la cáscara) con
-  // la secuencia PG → migraciones → sidecar → SIDECAR_LISTO y SUS pruebas
-  // de aceptación — la higiene las vigila igual que el resto de la cáscara:
-  // un fixture movido rompe la prueba de contrato, mejor verlo aquí.
+  // la secuencia PG → base del territorio → migraciones → sidecar →
+  // SIDECAR_LISTO y SUS pruebas de aceptación — la higiene las vigila igual
+  // que el resto de la cáscara: un fixture movido rompe la prueba de
+  // contrato, mejor verlo aquí. Desde PC-F-D.1 el módulo `migraciones`
+  // (crear la base del territorio si falta + migraciones solo si faltan,
+  // con su cliente mínimo del protocolo de PostgreSQL) y su prueba de
+  // aceptación son canónicos también.
   const orquestacion = [
     'src-tauri/orquestacion/Cargo.toml', 'src-tauri/orquestacion/src/lib.rs',
     'src-tauri/orquestacion/src/perfiles.rs',
     'src-tauri/orquestacion/src/diagnostico.rs',
     'src-tauri/orquestacion/src/novedades.rs',
+    'src-tauri/orquestacion/src/migraciones.rs',
     'src-tauri/orquestacion/tests/contrato-sidecar.rs',
     'src-tauri/orquestacion/tests/ciclo-vida.rs',
     'src-tauri/orquestacion/tests/perfiles.rs',
     'src-tauri/orquestacion/tests/conmutacion.rs',
     'src-tauri/orquestacion/tests/diagnostico.rs',
     'src-tauri/orquestacion/tests/novedades.rs',
+    'src-tauri/orquestacion/tests/migraciones.rs',
     'src-tauri/orquestacion/tests/comun/mod.rs',
     'src-tauri/orquestacion/tests/auxiliares/sidecar-falso.mjs',
     'src-tauri/orquestacion/tests/auxiliares/artefacto-falso/MANIFEST.json',

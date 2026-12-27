@@ -76,6 +76,17 @@
 #     Sin secretos (directriz 2): Maven Central es público y el clúster va
 #     sin credencial (confianza local en 127.0.0.1).
 #
+# Desde PC-F-D.1 (persistencia local), el job `build` suma la prueba del
+# CRITERIO de la sección (tests/migraciones.rs): el PRIMER arranque por
+# perfil — nace la base del TERRITORIO (CREATE DATABASE del motor contra la
+# base de mantenimiento; la línea de binarios pineada no trae createdb) y se
+# aplican por primera vez las migraciones del original del vendor — y el
+# SEGUNDO arranque no re-aplica NADA: la tabla _prisma_migrations de la base
+# es la verdad única que el motor consulta antes de lanzar pnpm (cero
+# dependencias: un cliente mínimo del protocolo de PostgreSQL, std puro).
+# Las líneas del registro de cada arranque quedan como evidencia en el log
+# del job — el conteo exacto N/N sale de contar las migraciones del vendor.
+#
 # El plan maestro agrega jobs por fase: en PC-F-F se suma el empaquetado
 # (release.yml). Cada adición se hace por PR con su sección del plan.
 #
@@ -214,6 +225,18 @@ jobs:
       # construir — la corrida queda como evidencia continua de la sección.
       - name: Conmutación territorial — alta del segundo territorio por datos (criterio PC-F-C.3)
         run: cargo test -p construchub-orquestacion --test conmutacion -- --nocapture --test-threads=1
+        working-directory: src-tauri
+      # PC-F-D.1 (criterio de aceptación): el PRIMER arranque por perfil —
+      # la base del TERRITORIO nace (CREATE DATABASE del motor contra la base
+      # de mantenimiento del clúster del runner) y las migraciones del
+      # original se aplican por primera vez desde el vendor del pin; el
+      # SEGUNDO arranque (la misma URL del perfil) no re-aplica NADA: la
+      # tabla _prisma_migrations de la base es la verdad única, no un
+      # marcador. Ambos arranques sirven la suite (salud 200) y cierran
+      # limpio — contra el artefacto real del pin, el PG de la imagen del
+      # runner y el pnpm que el build instaló.
+      - name: Primer arranque por perfil — el segundo no re-aplica nada (criterio PC-F-D.1)
+        run: cargo test -p construchub-orquestacion --test migraciones -- --nocapture --test-threads=1
         working-directory: src-tauri
 
   # PC-F-C.1 (criterio de aceptación): la cáscara Rust pasa el formato y los
