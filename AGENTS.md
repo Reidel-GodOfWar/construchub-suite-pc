@@ -69,13 +69,15 @@ construchub-suite-pc/
 │   ├── orquestacion/         # motor del runtime (PC-F-C.2): crate std puro con
 │   │                         # la secuencia PG → migraciones → sidecar →
 │   │                         # SIDECAR_LISTO, el apagado limpio por EOF de
-│   │                         # stdin y, desde PC-F-C.3, el módulo `perfiles`
-│   │                         # (perfiles.json — modelo territorial ADR-0003)
-│   ├── src/comandos.rs      # comandos IPC de las páginas locales (PC-F-C.3):
-│   │                         # perfiles_listar / _alta / _activar y la
-│   │                         # conmutación del runtime, con guarda de origen
-│   └── paginas/              # asistente de primer uso y territorios (PC-F-C.3)
-│                             # junto al arranque de C.1 — CSP solo 'self'
+│   │                         # stdin y los módulos `perfiles` (C.3,
+│   │                         # perfiles.json — ADR-0003), `diagnostico`
+│   │                         # (C.4, mapeo «fallo → página») y `novedades`
+│   │                         # (C.5, CHANGELOG incrustado por include_str!)
+│   ├── src/comandos.rs      # comandos IPC de las páginas locales (C.3–C.5):
+│   │                         # perfiles, conmutación del runtime, diagnóstico
+│   │                         # y novedades, con guarda de origen local
+│   └── paginas/              # arranque, asistente, territorios, estados de
+│                             # fallo (C.4) y novedades (C.5) — CSP 'self'
 ├── scripts/                  # scripts de build/CI (vendor, higiene, empaquetado)
 ├── overlays/                 # pegamento de build sobre el vendor (ADR-0004 §3)
 ├── docs/

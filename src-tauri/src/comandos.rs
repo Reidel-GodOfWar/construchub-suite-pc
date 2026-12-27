@@ -23,6 +23,13 @@
 //                       morir el runtime: la página de fallo que le
 //                       corresponde lo pinta (título, detalle, registro).
 //
+// PC-F-C.5 suma el comando de la vista «Novedades» (directriz 5):
+//   novedades_leer    — las versiones del CHANGELOG del repo, incrustado en
+//                       el binario por include_str! (la decisión de
+//                       empaquetado de la sección), ya analizadas Keep-a-
+//                       Changelog por el motor: la página local las pinta
+//                       sección a sección, la más reciente primero.
+//
 // POR QUÉ la guarda de origen local en TODOS los comandos: la WebView de la
 // ventana «principal» sirve DOS clases de página — las locales de la cáscara
 // (asistente/territorios, origen del protocolo de assets de Tauri) y la SUITE
@@ -45,6 +52,7 @@
 // muestra al usuario — directriz 1).
 // =============================================================================
 use construchub_orquestacion::diagnostico::PaginaEstado;
+use construchub_orquestacion::novedades as novedades_del_motor;
 use construchub_orquestacion::perfiles::{
     cargar, directorio_config as dir_config_del_usuario, guardar,
 };
@@ -274,4 +282,58 @@ pub fn diagnostico_leer(
             territorio: diagnostico.territorio.clone(),
         }
     }))
+}
+
+// ---------- novedades de la vista (PC-F-C.5) ------------------------------------
+
+/// Sección de una versión tal como la pinta la vista «Novedades»: su nombre
+/// («Agregado», «Cambiado», «Planificado (…)») y las entradas ya despojadas
+/// de Markdown por el MOTOR (texto plano pintable bajo la CSP).
+#[derive(serde::Serialize)]
+pub struct SeccionVista {
+    /// Nombre de la sección (el encabezado «### …» del CHANGELOG).
+    pub nombre: String,
+    /// Entradas de la sección, con las subviñetas unidas a su entrada madre.
+    pub entradas: Vec<String>,
+}
+
+/// Versión del CHANGELOG tal como la pinta la vista «Novedades»: ident,
+/// fecha opcional y sus secciones — la más reciente primera (el orden del
+/// archivo, que es la convención del repo y del patrón `changelog.ts` del
+/// original).
+#[derive(serde::Serialize)]
+pub struct VersionVista {
+    /// Identificador de la versión («Sin publicar», «0.1.0», …).
+    pub version: String,
+    /// Fecha de la versión (None si el encabezado no la trae).
+    pub fecha: Option<String>,
+    /// Secciones de la versión en el orden del archivo.
+    pub secciones: Vec<SeccionVista>,
+}
+
+/// Las versiones del `CHANGELOG.md` del repo para la vista «Novedades»
+/// (directriz 5: el historial «se enlaza desde la app»). El motor analiza
+/// el texto incrustado en el binario (include_str! — decisión de empaquetado
+/// de PC-F-C.5, documentada en novedades.rs): este comando SOLO traduce los
+/// tipos del motor a los serializables de la página. Cero estado: el
+/// CHANGELOG no cambia con la app abierta — y si se reconstruye el binario,
+/// trae el texto nuevo de fábrica.
+#[tauri::command]
+pub fn novedades_leer(vista: WebviewWindow) -> Result<Vec<VersionVista>, String> {
+    pagina_local(&vista)?;
+    Ok(novedades_del_motor::novedades()
+        .into_iter()
+        .map(|version| VersionVista {
+            version: version.version,
+            fecha: version.fecha,
+            secciones: version
+                .secciones
+                .into_iter()
+                .map(|seccion| SeccionVista {
+                    nombre: seccion.nombre,
+                    entradas: seccion.entradas,
+                })
+                .collect(),
+        })
+        .collect())
 }

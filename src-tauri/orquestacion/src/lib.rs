@@ -71,6 +71,13 @@ pub mod perfiles;
 // std puro, sin ventana alguna, probado aquí (criterio de la sección).
 pub mod diagnostico;
 
+// PC-F-C.5: novedades — el analizador Keep-a-Changelog del `CHANGELOG.md`
+// del repo, incrustado en el binario por `include_str!` (la decisión de
+// empaquetado de la sección, documentada en el módulo). Público porque la
+// CÁSCARA lo consume para el comando IPC `novedades_leer` de la vista
+// «Novedades»; std puro, sin ventana alguna, probado aquí.
+pub mod novedades;
+
 // ---------- utilidades de concurrencia ----------------------------------------
 
 /// Tipo de la orden externa de cancelación (la usa la cáscara cuando el

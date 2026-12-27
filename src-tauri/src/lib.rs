@@ -1,5 +1,5 @@
 // =============================================================================
-// CÁSCARA TAURI 2 DE CONSTRUCHUB SUITE PC — librería de la cáscara (PC-F-C.1/C.2/C.3/C.4)
+// CÁSCARA TAURI 2 DE CONSTRUCHUB SUITE PC — librería de la cáscara (PC-F-C.1/C.2/C.3/C.4/C.5)
 // =============================================================================
 // QUÉ: aquí vive el ciclo de vida de la aplicación de escritorio: abrir la
 // ventana nativa (WebView2, 1440×900 con mínimo 1024×700) sirviendo las
@@ -49,6 +49,15 @@
 //   4. Las páginas leen el diagnóstico por IPC (`diagnostico_leer`) con la
 //      misma guarda de origen local — y la página de arranque muestra el
 //      TERRITORIO que arranca (pendiente de la sesión 8, resuelta aquí).
+//
+// PC-F-C.5 (vista «Novedades», directriz 5): el MENÚ nativo «Novedades…» —
+//      junto a «Territorios…» — abre la página local paginas/novedades,
+//      que pinta el `CHANGELOG.md` del repo sección a sección
+//      (Keep-a-Changelog, la más reciente primero, patrón changelog.ts del
+//      módulo Control de Obra del original). El CHANGELOG llega al binario
+//      incrustado por include_str! en el MOTOR (novedades.rs — la decisión
+//      de empaquetado de la sección): una sola fuente de la verdad, sin
+//      leer disco a tiempo de ejecución. La suite NO se toca (ADR-0004).
 // =============================================================================
 
 use std::path::{Path, PathBuf};
@@ -67,8 +76,8 @@ use tauri::menu::{Menu, MenuItem};
 use tauri::{AppHandle, Manager, RunEvent, Url};
 
 // Comandos IPC de las páginas locales (asistente de primer uso,
-// territorios y páginas de estado) — la superficie de perfiles, conmutación
-// y diagnóstico de PC-F-C.3/C.4.
+// territorios, páginas de estado y novedades) — la superficie de perfiles,
+// conmutación, diagnóstico (PC-F-C.3/C.4) y novedades (PC-F-C.5).
 mod comandos;
 
 // ---------- estado compartido del arranque -------------------------------------
@@ -597,11 +606,12 @@ fn armar_vigia_muerte(manejador: AppHandle, cancelacion: Cancelacion, territorio
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let aplicacion = tauri::Builder::default()
-        // Los comandos IPC de las páginas locales (asistente, territorios y
-        // páginas de estado): perfiles_listar / perfiles_alta /
-        // perfiles_activar / runtime_conmutar / runtime_url (PC-F-C.3) y
+        // Los comandos IPC de las páginas locales (asistente, territorios,
+        // páginas de estado y novedades): perfiles_listar / perfiles_alta /
+        // perfiles_activar / runtime_conmutar / runtime_url (PC-F-C.3),
         // diagnostico_leer (PC-F-C.4 — las páginas de estado leen el
-        // diagnóstico guardado por la cáscara al fallar).
+        // diagnóstico guardado por la cáscara al fallar) y novedades_leer
+        // (PC-F-C.5 — la vista «Novedades» lee el CHANGELOG del binario).
         .invoke_handler(tauri::generate_handler![
             comandos::perfiles_listar,
             comandos::perfiles_alta,
@@ -609,6 +619,7 @@ pub fn run() {
             comandos::runtime_conmutar,
             comandos::runtime_url,
             comandos::diagnostico_leer,
+            comandos::novedades_leer,
         ])
         .setup(|app| {
             // Estado del arranque ANTES de la conmutación inicial: sus hilos
@@ -643,22 +654,29 @@ pub fn run() {
                 );
             }
 
-            // MENÚ TERRITORIAL (PC-F-C.3): «Territorios…» abre la página de
-            // perfiles (alta/activación/conmutación) desde cualquier punto —
-            // incluso con la suite servida; «Volver a la suite» regresa al
-            // runtime vivo (o lo avisa si no lo hay). Menú nativo y no un
-            // botón dentro de la suite: la suite NO se toca (ADR-0004) — el
-            // pegamento vive en la cáscara.
+            // MENÚ TERRITORIAL Y NOVEDADES (PC-F-C.3/C.5): «Territorios…» abre
+            // la página de perfiles (alta/activación/conmutación) desde
+            // cualquier punto — incluso con la suite servida; «Novedades…»
+            // abre la vista del CHANGELOG del repo (directriz 5: «se enlaza
+            // desde la app», el patrón changelog.ts del módulo Control de
+            // Obra del original — aquí como página LOCAL de la cáscara, sin
+            // tocar la suite); «Volver a la suite» regresa al runtime vivo
+            // (o lo avisa si no lo hay). Menú nativo y no botones dentro de
+            // la suite: la suite NO se toca (ADR-0004) — el pegamento vive en
+            // la cáscara.
             let item_territorios =
                 MenuItem::with_id(app, "territorios", "Territorios…", true, None::<&str>)?;
+            let item_novedades =
+                MenuItem::with_id(app, "novedades", "Novedades…", true, None::<&str>)?;
             let item_suite =
                 MenuItem::with_id(app, "volver-suite", "Volver a la suite", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&item_territorios, &item_suite])?;
+            let menu = Menu::with_items(app, &[&item_territorios, &item_novedades, &item_suite])?;
             ventana.set_menu(menu)?;
             // El despacho del menú: la cáscara entera habla español (directriz
             // 1 — y el usuario final es personal técnico de la construcción).
             app.on_menu_event(|manejador, evento| match evento.id().0.as_str() {
                 "territorios" => navegar_local(manejador, "/territorios/index.html"),
+                "novedades" => navegar_local(manejador, "/novedades/index.html"),
                 "volver-suite" => navegar_suite(manejador),
                 otro => eprintln!("· menú: elemento sin despacho («{otro}»)"),
             });
