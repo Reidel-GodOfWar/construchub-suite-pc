@@ -1,0 +1,60 @@
+<!doctype html>
+<!--
+  QUÉ: página local de ESTADO «fallo-arranque» de la cáscara (PC-F-C.4): la
+  que corresponde cuando la orquestación del runtime (PostgreSQL →
+  migraciones del original → sidecar Node) no completó su arranque — el
+  diagnóstico íntegro del motor (Fallo) viaja desde Rust y esta página lo
+  pinta.
+  POR QUÉ: antes de C.4 este fallo quedaba solo en el registro de la cáscara
+  (eprintln!) — invisible para el usuario final, que es personal técnico de
+  la construcción, no desarrollador. La página muestra el diagnóstico tal
+  cual (es lo que soporte técnico necesita) y las dos salidas naturales:
+  reintentar el arranque (mismo camino de conmutación de C.3) o revisar los
+  territorios registrados.
+  CONVENCIÓN: sin un solo atributo de estilo ni script inline — la CSP de
+  tauri.conf.json solo permite assets locales ('self'); lo visual y la
+  lógica son COMPARTIDOS con las otras tres páginas de fallo
+  (../comun/fallo.css, ../comun/fallo.js). Español de Cuba en todo lo
+  visible.
+-->
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ConstrucHub Suite PC — Arranque fallido</title>
+  <link rel="stylesheet" href="../comun/fallo.css" />
+  <link rel="icon" type="image/svg+xml" href="../arranque/logo.svg" />
+</head>
+<body>
+  <main class="fallo">
+    <img class="fallo-logo" src="../arranque/logo.svg" alt="ConstrucHub Suite PC" width="72" height="72" />
+    <h1 class="fallo-titulo">No se pudo arrancar la suite local</h1>
+    <p class="fallo-sub">
+      El runtime local (base de datos → migraciones del original → servidor de la suite) no
+      completó su arranque. Abajo queda el diagnóstico íntegro del motor: es exactamente lo que
+      soporte técnico necesita si el problema persiste. Puede reintentar el arranque del mismo
+      territorio o revisar los territorios registrados.
+    </p>
+
+    <section class="fallo-datos">
+      <p class="fallo-territorio" id="territorio" hidden></p>
+      <h2 class="fallo-rotulo">Diagnóstico</h2>
+      <pre class="fallo-detalle" id="detalle">Cargando el diagnóstico…</pre>
+      <h2 class="fallo-rotulo" id="rotulo-registro" hidden>Últimas líneas del registro del runtime</h2>
+      <pre class="fallo-registro" id="registro" hidden></pre>
+    </section>
+
+    <div class="fallo-botones">
+      <button class="fallo-reintentar" type="button" id="reintentar">Reintentar el arranque</button>
+      <button class="fallo-territorios" type="button" id="territorios">Territorios…</button>
+    </div>
+    <p class="fallo-nota" id="nota" role="status"></p>
+
+    <footer class="fallo-pie">
+      <span>100 % offline · datos locales</span>
+      <span>versión 0.1.0</span>
+    </footer>
+  </main>
+  <script src="../comun/fallo.js" defer></script>
+</body>
+</html>

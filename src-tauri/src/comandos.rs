@@ -17,6 +17,12 @@
 //   runtime_url       — la URL donde sirve el runtime actual (o None si no
 //                       hay): el botón «Volver a la suite» de la página.
 //
+// PC-F-C.4 suma el comando de las páginas de estado y diagnóstico:
+//   diagnostico_leer  — el último diagnóstico guardado por la cáscara al
+//                       fallar el arranque, el registro de perfiles o al
+//                       morir el runtime: la página de fallo que le
+//                       corresponde lo pinta (título, detalle, registro).
+//
 // POR QUÉ la guarda de origen local en TODOS los comandos: la WebView de la
 // ventana «principal» sirve DOS clases de página — las locales de la cáscara
 // (asistente/territorios, origen del protocolo de assets de Tauri) y la SUITE
@@ -38,6 +44,7 @@
 // Tauri; errores como String (el diagnóstico en español es lo que la página
 // muestra al usuario — directriz 1).
 // =============================================================================
+use construchub_orquestacion::diagnostico::PaginaEstado;
 use construchub_orquestacion::perfiles::{
     cargar, directorio_config as dir_config_del_usuario, guardar,
 };
@@ -206,4 +213,65 @@ pub fn runtime_url(vista: WebviewWindow, manejador: AppHandle) -> Result<Option<
     Ok(guardia
         .as_ref()
         .map(|manejable| manejable.url().to_string()))
+}
+
+// ---------- diagnóstico de estado (PC-F-C.4) ------------------------------------
+
+/// Diagnóstico tal como lo pintan las páginas de estado (PC-F-C.4): la
+/// traducción serializable del `Diagnostico` del motor — clase de página,
+/// título, detalle íntegro, código de la muerte, registro reciente y
+/// territorio que arrancaba. La clase viaja como texto corto («arranque» /
+/// «base» / «perfiles» / «muerte») para que la página la registre junto a
+/// su propia identidad en cualquier reporte del usuario.
+#[derive(serde::Serialize)]
+pub struct DiagnosticoVista {
+    /// Clase de la página de estado a la que pertenece el diagnóstico.
+    pub tipo: String,
+    /// Título humano del diagnóstico (el de la página).
+    pub titulo: String,
+    /// Diagnóstico íntegro en español (el `Display` del fallo del motor o el
+    /// armado de la muerte — ya enmudecido por el motor, directriz 2).
+    pub detalle: String,
+    /// Código de salida de la muerte tras listo (None en el resto).
+    pub codigo: Option<i32>,
+    /// Últimas líneas del registro del runtime (la muerte las trae).
+    pub registro: Vec<String>,
+    /// Territorio que arrancaba o servía (None si ni siquiera se pudo leer).
+    pub territorio: Option<String>,
+}
+
+/// El último diagnóstico de estado guardado por la cáscara (PC-F-C.4): lo
+/// pinta la página local de fallo que le corresponde según su clase — lo
+/// guarda quien falla (el arranque del runtime, el registro de perfiles o
+/// el vigía de muerte) y cada intento de arranque nuevo lo limpia. None =
+/// sin fallo vigente (la página avisa «no hay diagnóstico guardado»).
+#[tauri::command]
+pub fn diagnostico_leer(
+    vista: WebviewWindow,
+    manejador: AppHandle,
+) -> Result<Option<DiagnosticoVista>, String> {
+    pagina_local(&vista)?;
+    let estado: State<'_, EstadoArranque> = manejador.state();
+    let guardia = estado
+        .diagnostico
+        .lock()
+        .unwrap_or_else(|envenenado| envenenado.into_inner());
+    Ok(guardia.as_ref().map(|diagnostico| {
+        // La clase de página en texto corto: la MISMA decisión del mapeo del
+        // motor (diagnostico.rs) — aquí solo se traduce para la página.
+        let tipo = match diagnostico.pagina {
+            PaginaEstado::ArranqueFallido => "arranque",
+            PaginaEstado::BaseInalcanzable => "base",
+            PaginaEstado::PerfilesDanados => "perfiles",
+            PaginaEstado::RuntimeMuerto => "muerte",
+        };
+        DiagnosticoVista {
+            tipo: tipo.into(),
+            titulo: diagnostico.titulo.clone(),
+            detalle: diagnostico.detalle.clone(),
+            codigo: diagnostico.codigo,
+            registro: diagnostico.registro.clone(),
+            territorio: diagnostico.territorio.clone(),
+        }
+    }))
 }

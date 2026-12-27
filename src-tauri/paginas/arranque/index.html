@@ -3,13 +3,15 @@
   QUÉ: página local de ARRANQUE de la cáscara — la primera superficie que ve
   el usuario al abrir ConstrucHub Suite PC mientras el runtime local se
   prepara (PostgreSQL → migraciones → servidor de la suite).
-  POR QUÉ: PC-F-C.1 andamia la cáscara con una página estática; PC-F-C.2 la
-  conectará al sidecar Node (contrato «SIDECAR_LISTO <url>») apuntando la
-  WebView a la suite servida en 127.0.0.1, y PC-F-C.4 sumará aquí las
-  páginas de estado y diagnóstico.
+  POR QUÉ: PC-F-C.1 andamió la cáscara con esta página estática; PC-F-C.2 la
+  conectó al sidecar Node (contrato «SIDECAR_LISTO <url>») apuntando la
+  WebView a la suite servida en 127.0.0.1; PC-F-C.4 sumó el TERRITORIO que
+  está arrancando (del perfil activo — la conmutación de territorios se ve)
+  y las páginas hermanas de estado y diagnóstico para los fallos.
   CONVENCIÓN: sin un solo atributo de estilo ni script inline — la CSP de
   tauri.conf.json solo permite assets locales ('self'); todo lo visual vive
-  en arranque.css y el logo en logo.svg. Español de Cuba en todo lo visible.
+  en arranque.css, la lógica en arranque.js y el logo en logo.svg. Español
+  de Cuba en todo lo visible.
 -->
 <html lang="es">
 <head>
@@ -27,11 +29,15 @@
       <span class="arranque-aro" aria-hidden="true"></span>
       Iniciando la suite local…
     </p>
+    <!-- El territorio que arranca (PC-F-C.4): lo pinta arranque.js con el
+         perfil ACTIVO — la conmutación de territorios se hace visible. -->
+    <p class="arranque-territorio" id="territorio" hidden></p>
     <p class="arranque-sub">La base de datos y el servidor de la suite se preparan en su equipo. Esta ventana no necesita internet: todo trabaja de forma local.</p>
     <footer class="arranque-pie">
       <span>100 % offline · datos locales</span>
       <span>versión 0.1.0</span>
     </footer>
   </main>
+  <script src="arranque.js" defer></script>
 </body>
 </html>
