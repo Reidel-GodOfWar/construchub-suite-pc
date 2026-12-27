@@ -1,5 +1,5 @@
 // =============================================================================
-// CÁSCARA TAURI 2 DE CONSTRUCHUB SUITE PC — librería de la cáscara (PC-F-C.1/C.2/C.3)
+// CÁSCARA TAURI 2 DE CONSTRUCHUB SUITE PC — librería de la cáscara (PC-F-C.1/C.2/C.3/C.4)
 // =============================================================================
 // QUÉ: aquí vive el ciclo de vida de la aplicación de escritorio: abrir la
 // ventana nativa (WebView2, 1440×900 con mínimo 1024×700) sirviendo las
@@ -32,21 +32,43 @@
 //      intercambio en caliente.
 //   4. Los comandos IPC de las páginas viven en `comandos.rs`, con guarda de
 //      origen local: la suite servida en 127.0.0.1 no manipula perfiles.
+//
+// PC-F-C.4 (páginas de estado y diagnóstico): los fallos que antes solo
+// quedaban en el registro de la cáscara (`eprintln!`) ahora muestran SU
+// página local al usuario — hermanas de paginas/arranque/, estáticas bajo la
+// misma CSP:
+//   1. Fallo del registro territorial (perfiles.json dañado) → página
+//      «fallo-perfiles» con la ruta del archivo y su guía de reparación.
+//   2. Fallo de la orquestación (`arrancar`) → «fallo-base» si la base del
+//      territorio no aceptó TCP (guía de la base de datos) o «fallo-arranque»
+//      para el resto (diagnóstico íntegro del motor). La cancelación no
+//      tiene página: es un apagado pedido a propósito.
+//   3. Vigía de muerte: tras quedar listo, un hilo vigila el runtime
+//      (`esta_vivo`, la misma señal de `esperar_muerte`) y a la muerte NO
+//      intencional pinta «fallo-muerte» con el código y el registro reciente.
+//   4. Las páginas leen el diagnóstico por IPC (`diagnostico_leer`) con la
+//      misma guarda de origen local — y la página de arranque muestra el
+//      TERRITORIO que arranca (pendiente de la sesión 8, resuelta aquí).
 // =============================================================================
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::sync::Mutex;
 use std::thread::JoinHandle;
+use std::time::Duration;
 
+use construchub_orquestacion::diagnostico::{
+    diagnostico_de_fallo, diagnostico_de_muerte, diagnostico_de_perfiles, Diagnostico,
+};
 use construchub_orquestacion::{
-    arrancar, cancelacion_nueva, Cancelacion, Configuracion, Manejable,
+    arrancar, cancelacion_nueva, Cancelacion, Configuracion, Fallo, Manejable,
 };
 use tauri::menu::{Menu, MenuItem};
 use tauri::{AppHandle, Manager, RunEvent, Url};
 
-// Comandos IPC de las páginas locales (asistente de primer uso y
-// territorios) — la superficie de perfiles y conmutación de PC-F-C.3.
+// Comandos IPC de las páginas locales (asistente de primer uso,
+// territorios y páginas de estado) — la superficie de perfiles, conmutación
+// y diagnóstico de PC-F-C.3/C.4.
 mod comandos;
 
 // ---------- estado compartido del arranque -------------------------------------
@@ -72,6 +94,10 @@ struct EstadoArranque {
     /// Origen de las páginas locales de la cáscara (para navegar a
     /// asistente/territorios desde el menú o el primer uso).
     origen_local: Mutex<Option<Url>>,
+    /// Último diagnóstico de estado (PC-F-C.4): lo guarda quien falla (el
+    /// arranque, el registro de perfiles o el vigía de muerte) y lo lee la
+    /// página local por IPC (`diagnostico_leer`). None = sin fallo vigente.
+    diagnostico: Mutex<Option<Diagnostico>>,
 }
 
 // ---------- resolución de la configuración -------------------------------------
@@ -115,6 +141,31 @@ fn resolver_raiz() -> Option<PathBuf> {
 fn raiz_es_de_repo(carpeta: &Path) -> bool {
     carpeta.join("suite.pin.json").is_file()
         && carpeta.join("sidecar").join("sidecar.mjs").is_file()
+}
+
+// ---------- diagnóstico: guardar y navegar a SU página (PC-F-C.4) ----------------
+
+/// Guarda el diagnóstico en el estado compartido (lo leerá la página con
+/// `diagnostico_leer`) y navega la WebView a la página que le corresponde
+/// según su clase (`PaginaEstado::camino` del motor — el mapeo «fallo →
+/// página» es lógica probada del motor, la cáscara solo navega).
+///
+/// POR QUÉ el `eprintln!` se conserva en quien llama: el registro de la
+/// cáscara sigue siendo la evidencia de las sesiones de trabajo (directriz
+/// 6); la página es lo mismo, puesto en manos del usuario.
+fn registrar_diagnostico(manejador: &AppHandle, diagnostico: Diagnostico) {
+    // El camino se toma ANTES de mover el diagnóstico al estado: `camino()`
+    // es Copy sobre la clase de página, pero el struct ya viaja entero.
+    let pagina = diagnostico.pagina;
+    {
+        let estado = manejador.state::<EstadoArranque>();
+        let mut guardia = estado
+            .diagnostico
+            .lock()
+            .unwrap_or_else(|envenenado| envenenado.into_inner());
+        *guardia = Some(diagnostico);
+    }
+    navegar_local(manejador, pagina.camino());
 }
 
 // ---------- navegación de las páginas locales -----------------------------------
@@ -258,14 +309,28 @@ fn conmutar(manejador: &AppHandle) {
 
 /// Lee el perfil ACTIVO de perfiles.json (del disco, siempre) y arma el
 /// arranque del runtime con su URL; sin perfil activo abre el asistente de
-/// primer uso — la primera pantalla que ve quien instala la app.
+/// primer uso — la primera pantalla que ve quien instala la app. Si el
+/// registro mismo está dañado, la página de perfiles con su guía de
+/// reparación (PC-F-C.4) — el diagnóstico del análisis viaja al estado.
 fn lanzar_con_perfil_activo(manejador: &AppHandle) {
+    // Limpiar el diagnóstico del intento anterior (PC-F-C.4): la página de
+    // estado que se abra ahora pintará el fallo de ESTE arranque, no el de
+    // una conmutación ya superada.
+    {
+        let estado = manejador.state::<EstadoArranque>();
+        let mut guardia = estado
+            .diagnostico
+            .lock()
+            .unwrap_or_else(|envenenado| envenenado.into_inner());
+        *guardia = None;
+    }
     // El directorio de configuración del usuario (mismo que el sidecar resuelve
     // para los secretos — perfiles.json vive junto a secretos.json, ADR-0003).
     let dir_config = match construchub_orquestacion::perfiles::directorio_config() {
         Ok(dir) => dir,
         Err(fallo) => {
             eprintln!("✗ perfiles: {fallo}");
+            registrar_diagnostico(manejador, diagnostico_de_perfiles(&fallo));
             return;
         }
     };
@@ -277,12 +342,21 @@ fn lanzar_con_perfil_activo(manejador: &AppHandle) {
             return;
         }
         Err(fallo) => {
-            // Registro dañado: el diagnóstico íntegro en el registro de la
-            // cáscara (la página de error con su arreglo llega en PC-F-C.4).
+            // Registro dañado: diagnóstico íntegro al registro de la cáscara Y
+            // página «fallo-perfiles» con la ruta y la guía de reparación
+            // (PC-F-C.4 — antes quedaba solo en el `eprintln!`).
             eprintln!("✗ perfiles: {fallo}");
+            registrar_diagnostico(manejador, diagnostico_de_perfiles(&fallo));
             return;
         }
     };
+    // Territorio que arranca (PC-F-C.4): releído del MISMO registro — lo
+    // pintan la página de arranque y cualquier diagnóstico de fallo; si la
+    // releitura fallara (registro dañado a medias), None y las páginas lo
+    // omiten: no se inventa un territorio.
+    let territorio = construchub_orquestacion::perfiles::cargar(&dir_config)
+        .ok()
+        .and_then(|registro| registro.perfil_activo().map(|perfil| perfil.nombre.clone()));
 
     // Armar la cancelación y el hilo nuevos (re-armables: los anteriores se
     // tumbaron en `conmutar`).
@@ -295,7 +369,13 @@ fn lanzar_con_perfil_activo(manejador: &AppHandle) {
             .unwrap_or_else(|envenenado| envenenado.into_inner());
         *guardia = cancelacion.clone();
     }
-    let hilo = lanzar_arranque(manejador.clone(), cancelacion, pg_url, dir_config);
+    let hilo = lanzar_arranque(
+        manejador.clone(),
+        cancelacion,
+        pg_url,
+        dir_config,
+        territorio,
+    );
     {
         let estado = manejador.state::<EstadoArranque>();
         let mut guardia = estado
@@ -309,26 +389,39 @@ fn lanzar_con_perfil_activo(manejador: &AppHandle) {
 // ---------- hilo de arranque ----------------------------------------------------
 
 /// Lanza la orquestación en un hilo propio y conecta su resultado con la
-/// ventana: al quedar listo navega la WebView a la URL del contrato; al
-/// fallar deja el diagnóstico en el registro de la cáscara (la página de
-/// error es C.4; la página de arranque queda como superficie interina).
+/// ventana: al quedar listo navega la WebView a la URL del contrato y arma
+/// el VIGÍA de muerte (PC-F-C.4); al fallar, SU página de estado con el
+/// diagnóstico íntegro del motor — «fallo-base» para la base inalcanzable,
+/// «fallo-arranque» para el resto; la cancelación (ventana cerrada o
+/// territorio conmutado) no tiene página: es un apagado pedido a propósito.
 ///
 /// La URL de la base llega del perfil ACTIVO (PC-F-C.3) y el directorio de
 /// configuración es el mismo de perfiles.json — así el sidecar genera sus
-/// secretos de sesión JUNTO al registro de perfiles del usuario.
+/// secretos de sesión JUNTO al registro de perfiles del usuario. El
+/// TERRITORIO (nombre del perfil activo) viaja con el arranque: lo pintan la
+/// página de arranque y los diagnósticos de fallo (PC-F-C.4).
 fn lanzar_arranque(
     manejador: AppHandle,
     cancelacion: Cancelacion,
     pg_url: String,
     dir_config: PathBuf,
+    territorio: Option<String>,
 ) -> JoinHandle<()> {
     std::thread::spawn(move || {
         // Configuración de PRODUCTO: secuencia completa con el sidecar del
         // repositorio — sin puertas de prueba (esas viven en las pruebas).
+        // Sin raíz resuelta también hay página: es un fallo de arranque más
+        // del mismo tipo «configuración» del motor, no un `eprintln!` mudo.
         let Some(raiz) = resolver_raiz() else {
-            eprintln!(
-                "✗ orquestación: no se halló la raíz del repo (suite.pin.json + sidecar/) — \
-                 exportar CONSTRUHUB_RAIZ con la carpeta del repositorio"
+            let fallo = Fallo::Configuracion(
+                "no se halló la raíz del repo (suite.pin.json + sidecar/) — exportar \
+                 CONSTRUHUB_RAIZ con la carpeta del repositorio"
+                    .into(),
+            );
+            eprintln!("✗ orquestación: {fallo}");
+            registrar_diagnostico(
+                &manejador,
+                diagnostico_de_fallo(&fallo, territorio.as_deref()),
             );
             return;
         };
@@ -370,14 +463,125 @@ fn lanzar_arranque(
                         .lock()
                         .unwrap_or_else(|envenenado| envenenado.into_inner()) = Some(manejable);
                 }
+                // Y alguien tiene que NOTAR si muere solo: el vigía de muerte
+                // (PC-F-C.4) — la puerta que el motor dejó (`esta_vivo`/
+                // `esperar_muerte`) convertida en página de diagnóstico.
+                armar_vigia_muerte(manejador.clone(), cancelacion, territorio);
             }
             Err(fallo) => {
-                // Diagnóstico íntegro en el registro de la cáscara (la página
-                // de estado/diagnóstico llega con PC-F-C.4).
+                // Diagnóstico íntegro al registro de la cáscara Y página de
+                // estado con SU clase (PC-F-C.4): la base inalcanzable lleva
+                // la guía de la base de datos, el resto la general de
+                // arranque. La cancelación no tiene página (apagado pedido).
                 eprintln!("✗ orquestación: {fallo}");
+                if !matches!(fallo, Fallo::Cancelado) {
+                    registrar_diagnostico(
+                        &manejador,
+                        diagnostico_de_fallo(&fallo, territorio.as_deref()),
+                    );
+                }
             }
         }
     })
+}
+
+// ---------- vigía de muerte del runtime (PC-F-C.4) -------------------------------
+
+/// Hilo que vigila el runtime LISTO por si muere solo (crash tras servir):
+/// al observar la muerte NO intencional, guarda el diagnóstico (código de
+/// salida + registro reciente + territorio) y navega a la página
+/// «fallo-muerte» — el usuario lo ve en pantalla, no en un registro
+/// de desarrollador.
+///
+/// CÓMO distingue la muerte inesperada del apagado pedido: `conmutar` y el
+/// cierre de ventana SIEMPRE cancelan el arranque ANTES de tomar el
+/// manejable (esa es su secuencia desde C.3/C.2). Entonces:
+///   - si MI cancelación está activa → el apagado fue pedido: me callo;
+///   - si el manejable ya no está en el estado → lo tomaron (conmutación o
+///     cierre): me callo — la muerte la causó quien lo detuvo;
+///   - solo si NO hay cancelación Y sigue en su sitio Y está muerto →
+///     muerte inesperada: página.
+///
+/// El doble re-chequeo después de observar la muerte cierra la carrera
+/// (cancelación que llega justo entre la observación y la navegación).
+///
+/// POR QUÉ sondeo `esta_vivo` y no `esperar_muerte` en bucle: el manejable
+/// vive en el estado bajo candado (dueño único de C.2 — `detener` lo
+/// consume); sostener el candado durante una espera larga bloquearía a
+/// conmutar/cierre. El sondeo corto (250 ms) es la MISMA señal (`salida`
+/// compartida con el hilo vigía del motor) y el candado se suelta en cada
+/// ciclo; `esperar_muerte` queda como la puerta del motor para quien pueda
+/// sostener la referencia (las pruebas de C.4 la usan así).
+fn armar_vigia_muerte(manejador: AppHandle, cancelacion: Cancelacion, territorio: Option<String>) {
+    std::thread::spawn(move || {
+        loop {
+            // 1. Apagado intencional ya en marcha (conmutación o cierre):
+            //    la muerte que voy a ver es la pedida — no es fallo del usuario.
+            if cancelacion.load(Ordering::Relaxed) {
+                return;
+            }
+            // 2. Mirar el runtime (candado corto: solo leer la señal).
+            let muerto = {
+                let estado = manejador.state::<EstadoArranque>();
+                let guardia = estado
+                    .manejable
+                    .lock()
+                    .unwrap_or_else(|envenenado| envenenado.into_inner());
+                match guardia.as_ref() {
+                    // Lo tomaron (conmutación/cierre): el runtime que yo
+                    // vigilaba ya no está aquí — la próxima conmutación arma
+                    // su propia vigía.
+                    None => return,
+                    Some(manejable) => !manejable.esta_vivo(),
+                }
+            };
+            if !muerto {
+                std::thread::sleep(Duration::from_millis(250));
+                continue;
+            }
+            // 3. Muerte observada — re-verificar que nadie la pidió a propósito
+            //    y que sigue en su sitio (cierre de la carrera descrita arriba).
+            if cancelacion.load(Ordering::Relaxed) {
+                return;
+            }
+            let tomado = {
+                let estado = manejador.state::<EstadoArranque>();
+                let guardia = estado
+                    .manejable
+                    .lock()
+                    .unwrap_or_else(|envenenado| envenenado.into_inner());
+                guardia.is_none()
+            };
+            if tomado {
+                return;
+            }
+            // 4. Muerte inesperada confirmada: capturar código y registro
+            //    reciente (la evidencia que la página pinta) y navegar.
+            let (codigo, registro) = {
+                let estado = manejador.state::<EstadoArranque>();
+                let guardia = estado
+                    .manejable
+                    .lock()
+                    .unwrap_or_else(|envenenado| envenenado.into_inner());
+                match guardia.as_ref() {
+                    Some(manejable) => (manejable.codigo_salida(), manejable.registro_reciente(40)),
+                    None => return,
+                }
+            };
+            let codigo_texto = codigo
+                .map(|valor| valor.to_string())
+                .unwrap_or_else(|| "sin reportar".into());
+            eprintln!(
+                "✗ estado: el runtime del territorio murió solo (código {codigo_texto}) — \
+                 abriendo la página de diagnóstico"
+            );
+            registrar_diagnostico(
+                &manejador,
+                diagnostico_de_muerte(codigo, registro, territorio.as_deref()),
+            );
+            return;
+        }
+    });
 }
 
 // ---------- puerta de entrada ---------------------------------------------------
@@ -393,15 +597,18 @@ fn lanzar_arranque(
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let aplicacion = tauri::Builder::default()
-        // Los comandos IPC de las páginas locales (asistente y territorios):
-        // perfiles_listar / perfiles_alta / perfiles_activar /
-        // runtime_conmutar / runtime_url (PC-F-C.3).
+        // Los comandos IPC de las páginas locales (asistente, territorios y
+        // páginas de estado): perfiles_listar / perfiles_alta /
+        // perfiles_activar / runtime_conmutar / runtime_url (PC-F-C.3) y
+        // diagnostico_leer (PC-F-C.4 — las páginas de estado leen el
+        // diagnóstico guardado por la cáscara al fallar).
         .invoke_handler(tauri::generate_handler![
             comandos::perfiles_listar,
             comandos::perfiles_alta,
             comandos::perfiles_activar,
             comandos::runtime_conmutar,
             comandos::runtime_url,
+            comandos::diagnostico_leer,
         ])
         .setup(|app| {
             // Estado del arranque ANTES de la conmutación inicial: sus hilos
@@ -411,6 +618,7 @@ pub fn run() {
                 hilo: Mutex::new(None),
                 manejable: Mutex::new(None),
                 origen_local: Mutex::new(None),
+                diagnostico: Mutex::new(None),
             });
 
             let Some(ventana) = app.get_webview_window("principal") else {

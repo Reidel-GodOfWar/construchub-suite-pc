@@ -90,6 +90,15 @@ body {
   color: #b9c8da;
 }
 
+/* El territorio que arranca (PC-F-C.4): sobrio y sobre el subtítulo — la
+   confirmación de CON QUÉ base del territorio está arrancando la suite
+   (aislamiento ADR-0003 visible). Oculto hasta que arranque.js lo pinta. */
+.arranque-territorio {
+  margin: 10px 0 0 0;
+  font-size: 14px;
+  color: #ffd48a;
+}
+
 /* Pie discreto: identidad del producto (offline, versión) sin distraer. */
 .arranque-pie {
   display: flex;

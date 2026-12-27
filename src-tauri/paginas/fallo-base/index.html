@@ -1,0 +1,61 @@
+<!doctype html>
+<!--
+  QUÉ: página local de ESTADO «fallo-base» de la cáscara (PC-F-C.4): la que
+  corresponde cuando la base de datos del territorio no aceptó conexiones
+  TCP dentro del tope de la guarda (Fallo::PgInalcanzable del motor) — su
+  guía es específica de la base: ¿está arriba el servidor local?, ¿es la URL
+  guardada en el territorio la correcta?
+  POR QUÉ una página propia y no la general de arranque: la base inalcanzable
+  es el fallo que el usuario MÁS puede resolver por sí mismo (levantar el
+  PostgreSQL local / corregir la URL en la página de Territorios) — la guía
+  correcta reduce el ticket de soporte. Nota de rumbo: cuando llegue el
+  clúster embebido (PC-F-B.3), la URL de la base la gestionará la propia app
+  y esta página quedará casi imposible de ver.
+  CONVENCIÓN: sin un solo atributo de estilo ni script inline — la CSP de
+  tauri.conf.json solo permite assets locales ('self'); lo visual y la
+  lógica son COMPARTIDOS con las otras tres páginas de fallo
+  (../comun/fallo.css, ../comun/fallo.js). Español de Cuba en todo lo
+  visible. La URL de la base llega ya ENMUDECIDA desde el motor
+  (directriz 2: la clave jamás en pantalla).
+-->
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ConstrucHub Suite PC — Base de datos inalcanzable</title>
+  <link rel="stylesheet" href="../comun/fallo.css" />
+  <link rel="icon" type="image/svg+xml" href="../arranque/logo.svg" />
+</head>
+<body>
+  <main class="fallo">
+    <img class="fallo-logo" src="../arranque/logo.svg" alt="ConstrucHub Suite PC" width="72" height="72" />
+    <h1 class="fallo-titulo">La base de datos del territorio no responde</h1>
+    <p class="fallo-sub">
+      El PostgreSQL local del territorio no aceptó conexiones. Revise que el servidor de base
+      de datos esté iniciado en su equipo y que la URL guardada en el territorio sea la
+      correcta (página «Territorios»). El clúster embebido de la app —en camino— gestionará
+      su propia base; hasta entonces, la URL la mantiene usted.
+    </p>
+
+    <section class="fallo-datos">
+      <p class="fallo-territorio" id="territorio" hidden></p>
+      <h2 class="fallo-rotulo">Diagnóstico</h2>
+      <pre class="fallo-detalle" id="detalle">Cargando el diagnóstico…</pre>
+      <h2 class="fallo-rotulo" id="rotulo-registro" hidden>Últimas líneas del registro del runtime</h2>
+      <pre class="fallo-registro" id="registro" hidden></pre>
+    </section>
+
+    <div class="fallo-botones">
+      <button class="fallo-reintentar" type="button" id="reintentar">Reintentar el arranque</button>
+      <button class="fallo-territorios" type="button" id="territorios">Territorios…</button>
+    </div>
+    <p class="fallo-nota" id="nota" role="status"></p>
+
+    <footer class="fallo-pie">
+      <span>100 % offline · datos locales</span>
+      <span>versión 0.1.0</span>
+    </footer>
+  </main>
+  <script src="../comun/fallo.js" defer></script>
+</body>
+</html>

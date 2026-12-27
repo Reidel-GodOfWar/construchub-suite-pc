@@ -54,7 +54,7 @@ El detalle técnico completo está en los
 **Fase PC-F-0 y PC-F-A cerradas; PC-F-B (espique del runtime local) en
 curso con B.1, B.2, B.4 y B.5 cerradas — solo falta B.3 (PostgreSQL
 embebido, sección paralela) para el hito M2 — y fase PC-F-C (cáscara
-Tauri 2) en curso con C.1, C.2 y C.3 cerradas.** El humo offline end-to-end de
+Tauri 2) en curso con C.1, C.2, C.3 y C.4 cerradas.** El humo offline end-to-end de
 B.5 demostró la propiedad central del proyecto (ADR-0002): ingresar → panel
 → `/gestion`, `/precons`, `/obra` con la sesión creada, usada y revocada
 contra el runtime local, **con la red cortada de verdad** (14/14
@@ -74,8 +74,14 @@ primer uso con «Isla de la Juventud» predeterminado, página «Territorios»
 en el menú de la app (listar, alta, activación con reinicio del runtime) y
 **el criterio de la sección verificado: alta del segundo territorio
 («Cayo Largo del Sur») por datos, sin cambios de código, con conmutación
-entre bases aisladas por territorio (bitácora de la sesión 8)**. Sigue
-PC-F-C.4 (páginas de estado y diagnóstico) según el
+entre bases aisladas por territorio (bitácora de la sesión 8)**. **Los
+fallos del escritorio ya tienen su página (C.4)**: arranque fallido, base
+de datos del territorio caída, registro de perfiles dañado y runtime muerto
+tras quedar listo (vigía que usa la puerta `esperar_muerte` de C.2) — cada
+uno con diagnóstico íntegro del motor, registro reciente y reintento;
+**el criterio verificado: cada fallo inyectado en pruebas muestra SU página
+(bitácora de la sesión 9)**. Sigue PC-F-C.5 (vista «Novedades» enlazada al
+CHANGELOG) según el
 [Plan Maestro](docs/planificacion/Plan-Maestro.md). El puntero vivo de
 «dónde continuar» está en
 [`docs/bitacora/ESTADO-ACTUAL.md`](docs/bitacora/ESTADO-ACTUAL.md).

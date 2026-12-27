@@ -1,6 +1,6 @@
 {
   "identifier": "principal",
-  "description": "Capacidades de la ventana «principal» de la cáscara: solo el conjunto núcleo de Tauri (eventos, ventana, aplicación). Desde PC-F-C.3 las páginas locales (asistente de primer uso y territorios) usan el IPC de la cáscara para los comandos de perfiles y conmutación de runtime; los comandos llevan su propia guarda de origen local (comandos.rs): la suite servida en 127.0.0.1 — contenido remoto para la capacidad — no los puede invocar. PC-F-C.4 (diagnóstico) ampliará exactamente aquí lo que necesite, permiso a permiso (mínimo privilegio).",
+  "description": "Capacidades de la ventana «principal» de la cáscara: solo el conjunto núcleo de Tauri (eventos, ventana, aplicación). Desde PC-F-C.3 las páginas locales (asistente de primer uso y territorios) usan el IPC de la cáscara para los comandos de perfiles y conmutación de runtime; desde PC-F-C.4 las páginas de estado y diagnóstico (fallo-arranque, fallo-base, fallo-perfiles, fallo-muerte) leen el diagnóstico guardado con `diagnostico_leer` y reintentan con `runtime_conmutar`. Todos los comandos llevan su propia guarda de origen local (comandos.rs): la suite servida en 127.0.0.1 — contenido remoto para la capacidad — no los puede invocar. C.4 no amplió permiso alguno: las páginas nuevas usan el mismo núcleo que sus hermanas (mínimo privilegio, permiso a permiso).",
   "windows": ["principal"],
   "permissions": ["core:default"]
 }

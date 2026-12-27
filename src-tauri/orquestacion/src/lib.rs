@@ -63,6 +63,14 @@ use std::time::{Duration, Instant};
 // alta territorios y conmutar; el resto del motor sigue siendo este archivo.
 pub mod perfiles;
 
+// PC-F-C.4: diagnóstico del runtime — el mapeo «fallo → página de estado»
+// (base inalcanzable / registro de perfiles dañado / arranque fallido /
+// muerte tras listo) y el armado del diagnóstico que la página pinta.
+// Público por la misma razón que perfiles: la CÁSCARA lo consume al fallar
+// el arranque, al leer el registro territorial y desde su vigía de muerte;
+// std puro, sin ventana alguna, probado aquí (criterio de la sección).
+pub mod diagnostico;
+
 // ---------- utilidades de concurrencia ----------------------------------------
 
 /// Tipo de la orden externa de cancelación (la usa la cáscara cuando el

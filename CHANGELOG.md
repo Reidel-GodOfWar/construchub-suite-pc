@@ -8,6 +8,52 @@ refleja en la vista «Novedades» de la app (directriz 5 de AGENTS.md).
 ## [Sin publicar]
 
 ### Agregado
+- **PC-F-C.4 (páginas de estado y diagnóstico) cerrada — el criterio de la
+  sección verificado: cada fallo inyectado en pruebas muestra SU página:**
+  - `src-tauri/orquestacion/src/diagnostico.rs` — **el mapeo «fallo →
+    página» del MOTOR (std puro, como perfiles de C.3)**: la base
+    inalcanzable → página de la base con su guía; el registro de perfiles
+    dañado → página de perfiles con la ruta del archivo; el resto de fallos
+    de la orquestación → página general de arranque con el diagnóstico
+    íntegro (`Display` del motor, ya enmudecido); la muerte tras listo →
+    página del runtime muerto. `Fallo::Cancelado` no tiene página: es un
+    apagado pedido a propósito (ventana cerrada o territorio conmutado).
+    El armado del diagnóstico (título, detalle, código, registro reciente,
+    territorio) también vive aquí — la cáscara solo guarda y navega.
+  - **La cáscara convierte sus `eprintln!` de fallo en páginas**: al fallar
+    el registro de perfiles o el arranque del runtime, guarda el diagnóstico
+    en su estado y navega a la página que el mapeo indica; el comando IPC
+    `diagnostico_leer` (con la misma guarda de origen local de C.3 — la
+    suite servida no lo invoca) se lo entrega a la página. **Vigía de
+    muerte**: tras quedar listo, un hilo vigila el runtime (la señal de
+    `esperar_muerte` de C.2, sondeada sin sostener el candado) y a la
+    muerte NO intencional —distinguida del apagado pedido por la
+    cancelación que SIEMPRE precede al `detener`— pinta la página del
+    runtime muerto con el código de salida y las últimas 40 líneas del
+    registro en anillo. La página de arranque muestra ahora el TERRITORIO
+    que arranca (deuda de la sesión 8 saldada con el comando existente
+    `perfiles_listar`: cero comandos nuevos por esa línea).
+  - **Cuatro páginas locales hermanas de `paginas/arranque/`** (estáticas,
+    CSP `'self'`, cero inline, español de Cuba): `fallo-arranque`,
+    `fallo-base`, `fallo-perfiles` y `fallo-muerte` — cada una con su guía
+    específica (la de perfiles explica que las obras NO viven en
+    perfiles.json), el diagnóstico íntegro del motor y el botón
+    «Reintentar el arranque» (el MISMO camino de conmutación de C.3). El
+    CSS y el JS son COMPARTIDOS (`paginas/comun/`): una sola verdad para
+    las cuatro superficies.
+  - **Pruebas (directriz 3):** 7 unitarias del mapeo en el motor (cada
+    `Fallo` a su página, la cancelación sin página, los `FalloPerfiles` a la
+    suya, caminos con la forma de las hermanas, los tres armados de
+    diagnóstico) + `tests/diagnostico.rs` (EL CRITERIO): D1 arranque
+    fallido (sidecar real, artefacto inexistente) → página de arranque ·
+    D2 PG caído (puerto muerto) → página de la base · D3 perfiles dañados
+    (registro corrupto) → página de perfiles con la ruta · D4 runtime
+    muerto tras listo (sidecar falso + `esperar_muerte` observa el código
+    3) → página de la muerte con su registro · D5 las cuatro páginas y sus
+    recursos compartidos EXISTEN en el árbol de assets (mover una página
+    sin actualizar el mapeo revienta la prueba, no la pantalla del
+    usuario). CI: `rust` suma `--test diagnostico` (Node y archivos, nada
+    más); la higiene `estructura` vigila los archivos canónicos nuevos.
 - **PC-F-C.3 (perfiles territoriales) cerrada — el criterio de la sección
   verificado: alta del segundo territorio («Cayo Largo del Sur») por DATOS,
   sin cambios de código, con conmutación entre bases aisladas por
