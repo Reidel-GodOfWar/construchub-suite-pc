@@ -36,6 +36,14 @@
 #     arranques consecutivos contra el artefacto real del pin + PG del
 #     runner + pnpm ya instalado por el build. El motor es std puro: este
 #     job NO necesita las librerías de WebView, solo el toolchain de Rust.
+# Desde PC-F-C.3, los PERFILES TERRITORIALES (ADR-0003):
+#   - `rust` suma la prueba de DATOS (tests/perfiles.rs: alta del segundo
+#     territorio, conmutación del apuntador, persistencia, registro dañado)
+#     — Rust pelado, sin PG ni Node.
+#   - `build` suma la prueba del CRITERIO de C.3 (tests/conmutacion.rs):
+#     alta de «Cayo Largo del Sur» por perfiles.json SIN cambios de código
+#     y conmutación con REINICIO del runtime entre bases aisladas por
+#     territorio, contra el artefacto real del pin.
 #
 # El plan maestro agrega jobs por fase: en PC-F-F se suma el empaquetado
 # (release.yml). Cada adición se hace por PR con su sección del plan.
@@ -165,6 +173,17 @@ jobs:
       - name: Ciclo de vida — 20 arranques consecutivos (criterio PC-F-C.2)
         run: cargo test -p construchub-orquestacion --test ciclo-vida -- --nocapture --test-threads=1
         working-directory: src-tauri
+      # PC-F-C.3 (criterio de aceptación): alta del SEGUNDO territorio por
+      # DATOS (perfiles.json, cero cambios de código) y conmutación con
+      # REINICIO del runtime: dos clústeres efímeros aislados por territorio
+      # (ADR-0003), arranque contra la base de la Isla → cierre limpio →
+      # alta de «Cayo Largo del Sur» → releída del perfil activo → arranque
+      # contra SU base → salud 200 → cierre limpio. Misma postura del
+      # criterio C.2: contra el artefacto real del pin que este job acaba de
+      # construir — la corrida queda como evidencia continua de la sección.
+      - name: Conmutación territorial — alta del segundo territorio por datos (criterio PC-F-C.3)
+        run: cargo test -p construchub-orquestacion --test conmutacion -- --nocapture --test-threads=1
+        working-directory: src-tauri
 
   # PC-F-C.1 (criterio de aceptación): la cáscara Rust pasa el formato y los
   # lints estrictos — cargo fmt --check + cargo clippy con warnings como
@@ -209,8 +228,12 @@ jobs:
       # la puerta que el propio sidecar documenta); los modos no
       # deterministas del real (colgar, morir tras listo) contra el falso.
       # Solo exige Node: corre en segundos justo después del clippy.
+      # PC-F-C.3 suma la prueba de DATOS de los perfiles (perfiles.json:
+      # alta del segundo territorio, conmutación del apuntador activo,
+      # persistencia y registro dañado) — Rust pelado contra archivos
+      # temporales: ni PG ni Node ni artefacto, corre aquí mismo.
       - name: Prueba de contrato de la orquestación (criterio PC-F-C.2)
-        run: cargo test -p construchub-orquestacion --lib --test contrato-sidecar
+        run: cargo test -p construchub-orquestacion --lib --test contrato-sidecar --test perfiles
 
   # PC-F-C.1 (ADR-0001): el BINARIO de la cáscara se compila en la
   # plataforma del producto — windows-latest con el toolchain MSVC real.

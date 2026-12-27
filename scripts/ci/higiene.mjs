@@ -177,8 +177,13 @@ function validarEstructura() {
   const cascara = [
     'src-tauri/Cargo.toml', 'src-tauri/Cargo.lock', 'src-tauri/build.rs',
     'src-tauri/tauri.conf.json', 'src-tauri/src/main.rs', 'src-tauri/src/lib.rs',
+    'src-tauri/src/comandos.rs',
     'src-tauri/capabilities/principal.json',
     'src-tauri/paginas/arranque/index.html', 'src-tauri/paginas/arranque/arranque.css',
+    'src-tauri/paginas/asistente/index.html', 'src-tauri/paginas/asistente/asistente.css',
+    'src-tauri/paginas/asistente/asistente.js',
+    'src-tauri/paginas/territorios/index.html', 'src-tauri/paginas/territorios/territorios.css',
+    'src-tauri/paginas/territorios/territorios.js',
     'src-tauri/icons/32x32.png', 'src-tauri/icons/128x128.png',
     'src-tauri/icons/128x128@2x.png', 'src-tauri/icons/icon.ico',
   ]
@@ -192,8 +197,11 @@ function validarEstructura() {
   // un fixture movido rompe la prueba de contrato, mejor verlo aquí.
   const orquestacion = [
     'src-tauri/orquestacion/Cargo.toml', 'src-tauri/orquestacion/src/lib.rs',
+    'src-tauri/orquestacion/src/perfiles.rs',
     'src-tauri/orquestacion/tests/contrato-sidecar.rs',
     'src-tauri/orquestacion/tests/ciclo-vida.rs',
+    'src-tauri/orquestacion/tests/perfiles.rs',
+    'src-tauri/orquestacion/tests/conmutacion.rs',
     'src-tauri/orquestacion/tests/comun/mod.rs',
     'src-tauri/orquestacion/tests/auxiliares/sidecar-falso.mjs',
     'src-tauri/orquestacion/tests/auxiliares/artefacto-falso/MANIFEST.json',

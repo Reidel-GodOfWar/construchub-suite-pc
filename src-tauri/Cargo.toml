@@ -59,6 +59,15 @@ tauri-build = { version = "2", features = [] }
 # WebView (ver el comentario del workspace arriba); este crate lo consume y
 # le suma la ventana: navegar la WebView al quedar listo y apagar al cerrar.
 construchub-orquestacion = { path = "orquestacion" }
+# QUÉ: serialización de los comandos IPC de PC-F-C.3 (PerfilVista y sus
+# respuestas hacia las páginas locales de la cáscara).
+# POR QUÉ serde y no otra cosa: es la MISMA pila que Tauri ya arrastra en el
+# grafo (serde + serde_json viven en Cargo.lock por la dependencia de tauri)
+# — declararlo explícito no suma UN nodo nuevo al grafo: mínimo privilegio
+# también en dependencias (cero crates nuevos por esta sección). El motor de
+# orquestación sigue std puro por diseño: su perfiles.json se lee y escribe
+# a mano (ver orquestacion/src/perfiles.rs).
+serde = { version = "1", features = ["derive"] }
 # QUÉ: el núcleo de Tauri 2: ventana, WebView, gestión de eventos y
 # capacidades. Sin plugins todavía — ninguno está justificado por el plan
 # hasta la fase de empaquetado (updater, PC-F-F.2) o el diagnóstico.

@@ -55,6 +55,14 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
+// ---------- módulos -------------------------------------------------------------
+
+// PC-F-C.3: perfiles territoriales (ADR-0003) — perfiles.json junto a
+// secretos.json en la configuración del usuario. Público porque la CÁSCARA
+// (y sus comandos IPC) lo consumen para resolver el perfil activo, dar de
+// alta territorios y conmutar; el resto del motor sigue siendo este archivo.
+pub mod perfiles;
+
 // ---------- utilidades de concurrencia ----------------------------------------
 
 /// Tipo de la orden externa de cancelación (la usa la cáscara cuando el

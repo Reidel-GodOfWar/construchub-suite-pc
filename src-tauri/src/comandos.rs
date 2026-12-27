@@ -1,0 +1,209 @@
+// =============================================================================
+// COMANDOS IPC DE LA CÁSCARA — superficie de perfiles y conmutación (PC-F-C.3)
+// =============================================================================
+// QUÉ HACE: los comandos que invocan las páginas LOCALES de la cáscara (el
+// asistente de primer uso y la página de territorios) para operar el modelo
+// territorial del ADR-0003:
+//
+//   perfiles_listar   — la lista para la página de territorios.
+//   perfiles_alta     — alta de territorio (nombre + URL de base local +
+//                       endpoint Neon opcional) y queda ACTIVO: el flujo del
+//                       asistente («crear y activar»).
+//   perfiles_activar  — conmutación de territorio SIN crear: mueve el
+//                       apuntador activo del registro.
+//   runtime_conmutar  — detiene el runtime actual y lo arranca con el perfil
+//                       ACTIVO de perfiles.json (con reinicio, no en caliente:
+//                       el aislamiento por territorio lo exige el ADR-0003).
+//   runtime_url       — la URL donde sirve el runtime actual (o None si no
+//                       hay): el botón «Volver a la suite» de la página.
+//
+// POR QUÉ la guarda de origen local en TODOS los comandos: la WebView de la
+// ventana «principal» sirve DOS clases de página — las locales de la cáscara
+// (asistente/territorios, origen del protocolo de assets de Tauri) y la SUITE
+// servida por el sidecar en http://127.0.0.1:<puerto>. El IPC de la cáscara
+// es asunto de SUS páginas, no de la suite: un comando de perfiles invocado
+// desde la suite sería la suite manipulando territorios — fuera de contrato
+// (la suite no sabe que existen: ADR-0002, la lógica no se bifurca). La
+// guarda rechaza todo origen que no sea la cáscara, aunque el campo sea
+// inofensivo: mínimo privilegio, permiso a permiso (capacidad «principal»).
+//
+// POR QUÉ serializan con serde y no con la vista del motor: el motor sigue
+// std puro (cero dependencias — PC-F-C.2); la cáscara YA depende de serde y
+// serde_json por el propio Tauri (mismo grafo, cero crates nuevos), así que
+// aquí traducir Perfil → PerfilVista es pegamento de la cáscara, no del motor.
+//
+// CONVENCIONES: nombres de comando y de argumentos DE UNA SOLA PALABRA
+// (nombre, url, neon, id) para que la forma de invocación en JS sea idéntica
+// a la de Rust sin depender de la política de renombrado de argumentos de
+// Tauri; errores como String (el diagnóstico en español es lo que la página
+// muestra al usuario — directriz 1).
+// =============================================================================
+use construchub_orquestacion::perfiles::{
+    cargar, directorio_config as dir_config_del_usuario, guardar,
+};
+use tauri::{AppHandle, Manager, State, WebviewWindow};
+
+use crate::EstadoArranque;
+
+// ---------- la vista serializable para las páginas ------------------------------
+
+/// Perfil tal como lo pintan las páginas (orden y nombres estables en JSON).
+#[derive(serde::Serialize)]
+pub struct PerfilVista {
+    /// Id del perfil (slug del nombre).
+    pub id: String,
+    /// Nombre visible del territorio.
+    pub nombre: String,
+    /// URL de la base local, con la contraseña enmudecida para la pantalla
+    /// (directriz 2: el registro en la página no enseña la clave — la URL
+    /// íntegra vive en perfiles.json, no en la interfaz).
+    pub url: String,
+    /// Endpoint Neon vinculado (None si no).
+    pub neon: Option<String>,
+    /// ¿Es el perfil activo (el que sirve el runtime ahora)?
+    pub activo: bool,
+}
+
+// ---------- guarda de origen local ------------------------------------------------
+
+/// ¿La página que invoca el comando es de la cáscara (protocolo de assets
+/// locales de Tauri) y no la suite servida en 127.0.0.1? En Windows los
+/// assets locales se sirven en http://tauri.localhost y en el resto en el
+/// esquema propio tauri:// — la suite vive en http://127.0.0.1:<puerto>.
+fn pagina_local(vista: &WebviewWindow) -> Result<(), String> {
+    let url = vista
+        .url()
+        .map_err(|fallo| format!("sin URL de la página: {fallo}"))?;
+    let es_local = url.scheme() == "tauri"
+        || (url.scheme() == "http" && url.host_str() == Some("tauri.localhost"));
+    if es_local {
+        Ok(())
+    } else {
+        Err(
+            "los comandos de la cáscara solo los invocan sus páginas locales (asistente, \
+             territorios) — no la suite servida por el runtime"
+                .into(),
+        )
+    }
+}
+
+/** Enmudece la contraseña de una URL de base para mostrarla en pantalla. */
+fn enmudecer(url: &str) -> String {
+    if let Some((antes, despues)) = url.split_once('@') {
+        if let Some((esquema, autoridad)) = antes.rsplit_once("://") {
+            if let Some((usuario, clave)) = autoridad.split_once(':') {
+                if !clave.is_empty() {
+                    return format!("{esquema}://{usuario}:***@{despues}");
+                }
+            }
+            return format!("{esquema}://{autoridad}@{despues}");
+        }
+    }
+    url.into()
+}
+
+// ---------- comandos ----------------------------------------------------------------
+
+/// Lista de perfiles (id, nombre, url enmudecida, neon, activo) — la tabla de
+/// la página de territorios.
+#[tauri::command]
+pub fn perfiles_listar(vista: WebviewWindow) -> Result<Vec<PerfilVista>, String> {
+    pagina_local(&vista)?;
+    let dir = dir_config_del_usuario().map_err(|fallo| fallo.to_string())?;
+    let registro = cargar(&dir).map_err(|fallo| fallo.to_string())?;
+    let activo = registro.activo.clone();
+    Ok(registro
+        .perfiles
+        .iter()
+        .map(|p| PerfilVista {
+            id: p.id.clone(),
+            nombre: p.nombre.clone(),
+            url: enmudecer(&p.url_base),
+            neon: p.endpoint_neon.clone(),
+            activo: Some(p.id.clone()) == activo,
+        })
+        .collect())
+}
+
+/// Alta de territorio desde el asistente o la página de territorios: crea el
+/// perfil, lo deja ACTIVO y lo persiste en perfiles.json. Quien llama decide
+/// después si reinicia el runtime (runtime_conmutar) — el asistente siempre;
+/// la página de territorios con el botón «Activar».
+#[tauri::command]
+pub fn perfiles_alta(
+    vista: WebviewWindow,
+    nombre: String,
+    url: String,
+    neon: Option<String>,
+) -> Result<PerfilVista, String> {
+    pagina_local(&vista)?;
+    let dir = dir_config_del_usuario().map_err(|fallo| fallo.to_string())?;
+    let mut registro = cargar(&dir).map_err(|fallo| fallo.to_string())?;
+    let perfil = registro
+        .dar_alta(&nombre, &url, neon.as_deref())
+        .map_err(|fallo| fallo.to_string())?;
+    let vista = PerfilVista {
+        id: perfil.id.clone(),
+        nombre: perfil.nombre.clone(),
+        url: enmudecer(&perfil.url_base),
+        neon: perfil.endpoint_neon.clone(),
+        activo: true,
+    };
+    guardar(&dir, &registro).map_err(|fallo| fallo.to_string())?;
+    Ok(vista)
+}
+
+/// Activación de un territorio existente (conmutación SIN crear): mueve el
+/// apuntador activo y lo persiste. La conmutación del RUNTIME (detener el
+/// actual y arrancar con la URL nueva) la dispara la misma página con
+/// runtime_conmutar — separados a propósito: el registro queda consistente
+/// aunque el runtime no pueda reiniciarse (y a la inversa).
+#[tauri::command]
+pub fn perfiles_activar(vista: WebviewWindow, id: String) -> Result<(), String> {
+    pagina_local(&vista)?;
+    let dir = dir_config_del_usuario().map_err(|fallo| fallo.to_string())?;
+    let mut registro = cargar(&dir).map_err(|fallo| fallo.to_string())?;
+    registro.activar(&id).map_err(|fallo| fallo.to_string())?;
+    guardar(&dir, &registro).map_err(|fallo| fallo.to_string())
+}
+
+/// Detiene el runtime actual (si vive) y arranca con el perfil ACTIVO de
+/// perfiles.json — el COMIENZO de la conmutación en la cáscara; devuelve
+/// apenas el trabajo está en marcha: la página navega a la de arranque y el
+/// hilo de arranque apunta la WebView a la suite cuando SIDECAR_LISTO llegue.
+#[tauri::command]
+pub fn runtime_conmutar(vista: WebviewWindow, manejador: AppHandle) -> Result<(), String> {
+    pagina_local(&vista)?;
+    // ¿Hay perfil activo antes de tumbar nada? Mejor el diagnóstico temprano
+    // que una ventana clavada en la página de arranque sin runtime detrás.
+    let dir = dir_config_del_usuario().map_err(|fallo| fallo.to_string())?;
+    if cargar(&dir)
+        .map_err(|fallo| fallo.to_string())?
+        .perfil_activo()
+        .is_none()
+    {
+        return Err(
+            "no hay territorio activo en perfiles.json — de un alta primero en el asistente o \
+             la página de territorios"
+                .into(),
+        );
+    }
+    crate::conmutar(&manejador);
+    Ok(())
+}
+
+/// URL donde sirve el runtime ACTUAL (None si no hay runtime listo): el botón
+/// «Volver a la suite» de la página de territorios navega ahí sin recargar
+/// ni reiniciar nada.
+#[tauri::command]
+pub fn runtime_url(vista: WebviewWindow, manejador: AppHandle) -> Result<Option<String>, String> {
+    pagina_local(&vista)?;
+    let estado: State<'_, EstadoArranque> = manejador.state();
+    let guardia = estado
+        .manejable
+        .lock()
+        .unwrap_or_else(|envenenado| envenenado.into_inner());
+    Ok(guardia
+        .as_ref()
+        .map(|manejable| manejable.url().to_string()))
+}
