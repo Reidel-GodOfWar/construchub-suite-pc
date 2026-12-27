@@ -52,6 +52,14 @@
 #     muerto tras listo (sidecar falso + esperar_muerte) — y las páginas
 #     del mapeo EXISTEN en el árbol real de assets. Solo exige Node y
 #     archivos: corre aquí mismo junto al contrato.
+# Desde PC-F-C.5, la vista «NOVEDADES»:
+#   - `rust` suma la prueba del CRITERIO de la sección
+#     (tests/novedades.rs): el CHANGELOG del repo llega al binario (byte a
+#     byte, include_str! del motor), es pintable (versiones → secciones →
+#     entradas por la puerta pública), y la cadena completa vive: la página
+#     y sus recursos existen en el árbol de assets, el menú «Novedades…» la
+#     enlaza y el comando IPC novedades_leer está registrado. NINGÚN
+#     requisito de entorno: solo archivos del repo.
 #
 # El plan maestro agrega jobs por fase: en PC-F-F se suma el empaquetado
 # (release.yml). Cada adición se hace por PR con su sección del plan.
@@ -245,8 +253,12 @@ jobs:
       # PG caído, perfiles dañados, runtime muerto tras listo) mapea a SU
       # página y esa página existe en el árbol de assets — Node y archivos,
       # nada más.
+      # PC-F-C.5 suma la prueba del CRITERIO de la vista «Novedades»
+      # (tests/novedades.rs): el CHANGELOG del repo viaja al binario y toda
+      # la cadena que lo muestra (página, menú y comando) existe — solo
+      # archivos del repo, ni Node ni nada más.
       - name: Prueba de contrato de la orquestación (criterio PC-F-C.2)
-        run: cargo test -p construchub-orquestacion --lib --test contrato-sidecar --test perfiles --test diagnostico
+        run: cargo test -p construchub-orquestacion --lib --test contrato-sidecar --test perfiles --test diagnostico --test novedades
 
   # PC-F-C.1 (ADR-0001): el BINARIO de la cáscara se compila en la
   # plataforma del producto — windows-latest con el toolchain MSVC real.

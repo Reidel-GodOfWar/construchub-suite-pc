@@ -8,6 +8,50 @@ refleja en la vista «Novedades» de la app (directriz 5 de AGENTS.md).
 ## [Sin publicar]
 
 ### Agregado
+- **PC-F-C.5 (vista «Novedades») cerrada — con ella el hito M3 y la fase
+  PC-F-C quedan verificados; el criterio de la sección verificado: el
+  CHANGELOG del repo se muestra dentro de la app:**
+  - `src-tauri/orquestacion/src/novedades.rs` — **el analizador
+    Keep-a-Changelog del CHANGELOG en el MOTOR (std puro, como perfiles y
+    diagnóstico)**: versiones (identificador + fecha opcional) con sus
+    secciones («Agregado», «Cambiado», …) y entradas ya despojadas de la
+    decoración de Markdown (negritas, código, enlaces → su texto), las
+    subviñetas unidas a su entrada madre, las referencias de enlaces del
+    pie ignoradas y el preámbulo fuera del historial. **La DECISIÓN DE
+    EMPAQUETADO de la sección: el CHANGELOG llega al binario incrustado
+    por `include_str!` en compilación** — una sola fuente de la verdad
+    (el archivo del repo), idéntica en desarrollo e instalador, sin leer
+    disco a tiempo de ejecución; mover o renombrar el archivo revienta la
+    COMPILACIÓN, no la pantalla del usuario (la lección D5 de la sesión 9,
+    aplicada al historial). Las opciones descartadas y el porqué quedan
+    documentadas en el módulo (copia en `frontendDist`: dos fuentes
+    condenadas a derivar; `bundle.resources`: solo existe instalado).
+  - **El MENÚ nativo «Novedades…» — junto a «Territorios…» — abre la
+    página local `paginas/novedades/`** (estática, CSP 'self', cero
+    inline, español de Cuba — el canon de las hermanas): tarjetas de
+    versión con la más reciente primero («Sin publicar» con banda ámbar
+    plena: es la vigente), sección a sección con sus entradas, y «Volver
+    a la suite» sin reiniciar nada (`runtime_url`, el patrón de
+    territorios). El comando IPC `novedades_leer` (`comandos.rs`, con la
+    guarda de origen local de C.3 — la suite servida no lo invoca)
+    traduce el análisis del motor a la página. La forma es la del patrón
+    `changelog.ts` del módulo Control de Obra del ORIGINAL (referencia de
+    forma exigida por el plan, consultado en solo-lectura al SHA del pin)
+    — reimplementada local: ADR-0004, el original no se toca.
+  - **Pruebas (directriz 3):** 9 unitarias del analizador en el motor
+    (fecha con em-dash, guion y dos puntos; subviñetas y continuaciones
+    unidas a su entrada; decoración despojada; referencias del pie fuera;
+    preámbulo sin versión; orden del archivo; vacío sin versiones — más
+    las DOS sobre el CHANGELOG real del repo: pintable y despojado) +
+    `tests/novedades.rs` (**EL CRITERIO, la cadena completa**): N1 el
+    binario lleva el CHANGELOG del repo BYTE A BYTE · N2 el historial es
+    pintable por la puerta pública · N3 la página y sus recursos existen
+    en el árbol de assets · N4 el menú «Novedades…» enlaza la página ·
+    N5 el comando está registrado — cero requisitos de entorno (ni
+    Node, ni PG: solo archivos del repo). CI: `rust` suma `--test
+    novedades`; la higiene `estructura` vigila los archivos canónicos
+    nuevos (novedades.rs, tests/novedades.rs, las tres piezas de la
+    página).
 - **PC-F-C.4 (páginas de estado y diagnóstico) cerrada — el criterio de la
   sección verificado: cada fallo inyectado en pruebas muestra SU página:**
   - `src-tauri/orquestacion/src/diagnostico.rs` — **el mapeo «fallo →
@@ -282,10 +326,8 @@ refleja en la vista «Novedades» de la app (directriz 5 de AGENTS.md).
 ### Planificado (siguientes hitos del Plan Maestro)
 - PC-F-B: cierre pendiente de B.3 (PostgreSQL embebido para Windows, sección
   paralela independiente).
-- PC-F-C: perfiles territoriales (C.3), páginas de estado y diagnóstico
-  (C.4), vista «Novedades» (C.5).
-- PC-F-D: persistencia local (migraciones al primer arranque, respaldos,
-  adaptador local de adjuntos).
+- PC-F-D: persistencia local (migraciones al primer arranque por perfil,
+  respaldos, adaptador local de adjuntos).
 - PC-F-E: sincronización territorial opcional con Neon.
 - PC-F-F: instaladores NSIS/MSI + auto-actualización + `release.yml`.
 - PC-F-G: endurecimiento y cierre (e2e offline en CI, suite de pruebas del

@@ -54,7 +54,7 @@ El detalle técnico completo está en los
 **Fase PC-F-0 y PC-F-A cerradas; PC-F-B (espique del runtime local) en
 curso con B.1, B.2, B.4 y B.5 cerradas — solo falta B.3 (PostgreSQL
 embebido, sección paralela) para el hito M2 — y fase PC-F-C (cáscara
-Tauri 2) en curso con C.1, C.2, C.3 y C.4 cerradas.** El humo offline end-to-end de
+Tauri 2) CERRADA con C.1–C.5: el hito M3 queda verificado.** El humo offline end-to-end de
 B.5 demostró la propiedad central del proyecto (ADR-0002): ingresar → panel
 → `/gestion`, `/precons`, `/obra` con la sesión creada, usada y revocada
 contra el runtime local, **con la red cortada de verdad** (14/14
@@ -80,8 +80,14 @@ de datos del territorio caída, registro de perfiles dañado y runtime muerto
 tras quedar listo (vigía que usa la puerta `esperar_muerte` de C.2) — cada
 uno con diagnóstico íntegro del motor, registro reciente y reintento;
 **el criterio verificado: cada fallo inyectado en pruebas muestra SU página
-(bitácora de la sesión 9)**. Sigue PC-F-C.5 (vista «Novedades» enlazada al
-CHANGELOG) según el
+(bitácora de la sesión 9)**. **La vista «Novedades» ya enlaza el CHANGELOG
+desde la app (C.5, directriz 5)**: el menú «Novedades…» abre la página local
+que pinta el historial del repo sección a sección (Keep-a-Changelog, la más
+reciente primero — patrón `changelog.ts` del módulo Control de Obra del
+original), con el CHANGELOG incrustado en el binario por `include_str!`;
+**el criterio verificado: el CHANGELOG del repo se muestra dentro de la app
+(bitácora de la sesión 10)**. Sigue PC-F-D.1 (primer arranque por perfil con
+migraciones idempotentes) según el
 [Plan Maestro](docs/planificacion/Plan-Maestro.md). El puntero vivo de
 «dónde continuar» está en
 [`docs/bitacora/ESTADO-ACTUAL.md`](docs/bitacora/ESTADO-ACTUAL.md).

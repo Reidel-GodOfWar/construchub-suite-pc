@@ -1,0 +1,53 @@
+<!doctype html>
+<!--
+  QUÉ: página local NOVEDADES de la cáscara (PC-F-C.5): la vista «Novedades»
+  de directriz 5 de AGENTS.md — pinta el CHANGELOG.md del repo, sección a
+  sección en Keep-a-Changelog, la versión más reciente primero (patrón
+  `changelog.ts` del módulo Control de Obra del original, como referencia
+  de forma exigida por el plan). Se llega desde el menú nativo «Novedades…»
+  de la ventana, junto a «Territorios…».
+  POR QUÉ el historial no se lee del disco: el CHANGELOG llega INCRUSTADO en
+  el binario (include_str! en el motor, la decisión de empaquetado de la
+  sección — ver orquestacion/src/novedades.rs): una sola fuente de la
+  verdad, disponible idéntica en desarrollo e instalado. La página solo
+  pinta lo que le entrega el comando IPC novedades_leer.
+  CONVENCIÓN: sin un solo atributo de estilo ni script inline — la CSP de
+  tauri.conf.json solo permite assets locales ('self'); lo visual vive en
+  novedades.css, la lógica en novedades.js. Español de Cuba en todo lo
+  visible.
+-->
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ConstrucHub Suite PC — Novedades</title>
+  <link rel="stylesheet" href="novedades.css" />
+  <link rel="icon" type="image/svg+xml" href="../arranque/logo.svg" />
+</head>
+<body>
+  <main class="novedades">
+    <header class="novedades-encabezado">
+      <img class="novedades-logo" src="../arranque/logo.svg" alt="ConstrucHub Suite PC" width="64" height="64" />
+      <div>
+        <h1 class="novedades-titulo">Novedades</h1>
+        <p class="novedades-sub">
+          El historial de versiones de la aplicación, tal como se registra en el CHANGELOG
+          del proyecto: qué se agregó, qué cambió y qué se corrigió, versión por versión —
+          la más reciente primero.
+        </p>
+      </div>
+    </header>
+
+    <div class="novedades-historial" id="historial">
+      <p class="novedades-cargando" role="status">Cargando el historial…</p>
+    </div>
+
+    <footer class="novedades-pie">
+      <button class="novedades-vuelta" type="button" id="volver">Volver a la suite</button>
+      <span>100 % offline · el historial viaja dentro del binario</span>
+      <span>versión 0.1.0</span>
+    </footer>
+  </main>
+  <script src="novedades.js" defer></script>
+</body>
+</html>
