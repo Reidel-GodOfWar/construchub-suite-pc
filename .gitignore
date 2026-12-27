@@ -22,6 +22,13 @@ src-tauri/gen/
 .vendor/
 vendor/
 
+# --- PG embebido (PC-F-B.3, desarrollo fuera de Windows) ----------------------
+# Los binarios pineados de PostgreSQL se materializan con scripts/pg-embebido.mjs
+# en la carpeta local del usuario (%LOCALAPPDATA%) en Windows; fuera de Windows
+# el destino por omisión es esta carpeta del repo — jamás se commitea: el pin
+# vive en scripts/pg.pin.json.
+.pg-embebido/
+
 # --- Entornos y secretos (directriz 2 de AGENTS.md: jamás en el repo) ---------
 .env
 .env.*

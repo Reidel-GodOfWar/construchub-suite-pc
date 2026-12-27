@@ -224,6 +224,37 @@ function validarEstructura() {
     if (!existsSync(archivo)) problemas.push(`falta el archivo del motor de orquestación: ${archivo}`)
   }
 
+  // PG embebido (PC-F-B.3): el pegamento que materializa los binarios pineados
+  // de PostgreSQL para Windows y el pin mismo — ADR-0004 aplicado a los
+  // binarios de la base: URL reproducible de Maven Central + SHA-256 en
+  // scripts/pg.pin.json, y los binarios JAMÁS viven en el repo (.gitignore
+  // §«PG embebido»). La higiene vigila forma y presencia como con el pin del
+  // original: una URL que no sea el jar de Maven Central o un SHA-256 corto
+  // rompe la reproducción del clúster y se caza aquí, no en el runner.
+  const pinPg = JSON.parse(leerTexto('scripts/pg.pin.json') ?? 'null')
+  if (!pinPg || typeof pinPg !== 'object') {
+    problemas.push('scripts/pg.pin.json ausente o no es JSON (PC-F-B.3)')
+  } else {
+    if (!/^https:\/\/repo1\.maven\.org\/maven2\/.+\.jar$/.test(String(pinPg.url))) {
+      problemas.push('scripts/pg.pin.json.url no es un jar de Maven Central (URL reproducible)')
+    }
+    if (!/^[0-9a-f]{64}$/.test(String(pinPg.sha256))) {
+      problemas.push('scripts/pg.pin.json.sha256 no es un SHA-256 completo (64 hex)')
+    }
+    if (!/^\d+\.\d+\.\d+$/.test(String(pinPg.version))) {
+      problemas.push('scripts/pg.pin.json.version no es X.Y.Z')
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(pinPg.fecha_pin))) {
+      problemas.push('scripts/pg.pin.json.fecha_pin no es YYYY-MM-DD')
+    }
+    if (!/^\d+$/.test(String(pinPg.tamano_bytes))) {
+      problemas.push('scripts/pg.pin.json.tamano_bytes no es un número entero de bytes')
+    }
+  }
+  if (!existsSync('scripts/pg-embebido.mjs')) {
+    problemas.push('falta el pegamento del PG embebido: scripts/pg-embebido.mjs')
+  }
+
   // Mecanismo de continuidad §0 presente en AGENTS.md.
   const agents = leerTexto('AGENTS.md') ?? ''
   if (!agents.includes('PARA CONTINUAR SIN PERDER EL HILO')) {
