@@ -1,0 +1,80 @@
+<!doctype html>
+<!--
+  QUÉ: página local del ASISTENTE DE PRIMER USO (PC-F-C.3): la primera pantalla
+  que ve quien instala ConstrucHub Suite PC sin perfiles.json — da de alta el
+  territorio inicial («Isla de la Juventud», el del día uno del encargo, ya
+  predeterminado) con la URL de su base de datos local.
+  POR QUÉ: el modelo territorial del ADR-0003 nace con la app, no cuando
+  llegue el segundo territorio: alta de territorio es DATO (perfiles.json en
+  la configuración del usuario), jamás código. El campo del endpoint Neon es
+  opcional: la sincronización con red llega en PC-F-E y su credencial vive
+  SOLO aquí (directriz 2), nunca en el repo.
+  CONVENCIÓN: sin un solo atributo de estilo ni script inline — la CSP de
+  tauri.conf.json solo permite assets locales ('self'); lo visual vive en
+  asistente.css, la lógica en asistente.js y el logo se reutiliza del
+  arranque. Español de Cuba en todo lo visible.
+-->
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ConstrucHub Suite PC — Primer uso</title>
+  <link rel="stylesheet" href="asistente.css" />
+  <link rel="icon" type="image/svg+xml" href="../arranque/logo.svg" />
+</head>
+<body>
+  <main class="asistente">
+    <img class="asistente-logo" src="../arranque/logo.svg" alt="ConstrucHub Suite PC" width="96" height="96" />
+    <h1 class="asistente-titulo">Primer uso: el territorio inicial</h1>
+    <p class="asistente-sub">
+      La suite guarda las obras <strong>por territorio</strong>: cada territorio tiene su propia
+      base de datos local, aislada de las demás. Hoy la suite opera en la
+      <strong>Isla de la Juventud</strong> (ya va predeterminada); mañana «Cayo Largo del Sur»
+      se dará de alta desde la página <em>Territorios</em> del menú, sin cambiar una línea de la app.
+    </p>
+
+    <form class="asistente-forma" id="forma-asistente">
+      <label class="asistente-campo">
+        <span class="asistente-rotulo">Nombre del territorio</span>
+        <input class="asistente-entrada" type="text" name="nombre" id="nombre"
+               value="Isla de la Juventud" autocomplete="off" required />
+      </label>
+
+      <label class="asistente-campo">
+        <span class="asistente-rotulo">URL de la base de datos local</span>
+        <input class="asistente-entrada" type="text" name="url" id="url"
+               placeholder="postgresql://usuario@127.0.0.1:5432/territorio_isla_juventud"
+               autocomplete="off" required />
+        <span class="asistente-ayuda">
+          La dirección del PostgreSQL local de este territorio en su equipo. El clúster
+          embebido de la app (PC-F-B.3) la gestionará automáticamente; mientras llega,
+          es la base que usted mantiene.
+        </span>
+      </label>
+
+      <label class="asistente-campo">
+        <span class="asistente-rotulo">Endpoint Neon del territorio (opcional)</span>
+        <input class="asistente-entrada" type="text" name="neon" id="neon"
+               placeholder="postgresql://usuario@ep-…neon.tech/base?sslmode=require"
+               autocomplete="off" />
+        <span class="asistente-ayuda">
+          Solo para la sincronización opcional con red (PC-F-E). Se guarda EXCLUSIVAMENTE en
+          la configuración local de su equipo — jamás en el repositorio.
+        </span>
+      </label>
+
+      <p class="asistente-error" id="error" role="alert" hidden></p>
+
+      <button class="asistente-boton" type="submit" id="boton">Crear y activar territorio</button>
+    </form>
+
+    <p class="asistente-nota" id="nota"></p>
+
+    <footer class="asistente-pie">
+      <span>100 % offline · datos locales por territorio</span>
+      <span>versión 0.1.0</span>
+    </footer>
+  </main>
+  <script src="asistente.js" defer></script>
+</body>
+</html>

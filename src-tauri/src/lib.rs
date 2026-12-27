@@ -1,5 +1,5 @@
 // =============================================================================
-// CÁSCARA TAURI 2 DE CONSTRUCHUB SUITE PC — librería de la cáscara (PC-F-C.1/C.2)
+// CÁSCARA TAURI 2 DE CONSTRUCHUB SUITE PC — librería de la cáscara (PC-F-C.1/C.2/C.3)
 // =============================================================================
 // QUÉ: aquí vive el ciclo de vida de la aplicación de escritorio: abrir la
 // ventana nativa (WebView2, 1440×900 con mínimo 1024×700) sirviendo las
@@ -14,18 +14,24 @@
 //
 // PC-F-C.2 (orquestación del runtime): la secuencia PG → migraciones →
 // sidecar → SIDECAR_LISTO vive en el crate `construchub_orquestacion` (std
-// puro, probable sin WebView); ESTE archivo es solo su pegamento con la
-// ventana:
-//   1. `setup` lanza la orquestación en un hilo propio (la ventana ya está
-//      abierta mostrando la página de arranque — la superficie interina de
-//      C.1 mientras el runtime se prepara).
-//   2. Al llegar la línea `SIDECAR_LISTO <url>`, la WebView navega a esa
-//      URL: la suite servida en local, intacta (ADR-0002). La CSP ya la
-//      espera: `connect-src http://127.0.0.1:*` es la única salida de red.
-//   3. Al cerrar la ventana (RunEvent::Exit): apagado limpio — se cancela
-//      un arranque aún en curso y se cierra la tubería de stdin del sidecar
-//      (código 0 del contrato B.4 extendido: el EOF ES la señal de apagado
-//      en Windows, donde no hay señales POSIX).
+// puro, sin WebView); ESTE archivo es su pegamento con la ventana.
+//
+// PC-F-C.3 (perfiles territoriales, ADR-0003): la puerta interina
+// CONSTRUHUB_PG_URL se SUSTITUYE por el perfil ACTIVO de perfiles.json (la
+// configuración local del usuario, junto a los secretos de sesión de B.4):
+//   1. `setup` lanza la conmutación inicial: perfil activo → arranque del
+//      runtime en hilo propio; SIN perfiles → asistente de primer uso
+//      (paginas/asistente) que da de alta el territorio inicial («Isla de
+//      la Juventud», el del día uno del encargo).
+//   2. El MENÚ nativo «Territorios» abre la página de territorios
+//      (paginas/territorios): listar, dar de alta, activar — cada territorio
+//      con su base local aislada; alta de territorio es DATO, no código.
+//   3. `conmutar` detiene el runtime actual (Manejable::detener) y arranca
+//      con la URL del perfil activo RELEÍDA del disco: la conmutación de
+//      territorio es un REINICIO del runtime (aislamiento ADR-0003), no un
+//      intercambio en caliente.
+//   4. Los comandos IPC de las páginas viven en `comandos.rs`, con guarda de
+//      origen local: la suite servida en 127.0.0.1 no manipula perfiles.
 // =============================================================================
 
 use std::path::{Path, PathBuf};
@@ -36,20 +42,36 @@ use std::thread::JoinHandle;
 use construchub_orquestacion::{
     arrancar, cancelacion_nueva, Cancelacion, Configuracion, Manejable,
 };
-use tauri::{AppHandle, Manager, RunEvent};
+use tauri::menu::{Menu, MenuItem};
+use tauri::{AppHandle, Manager, RunEvent, Url};
+
+// Comandos IPC de las páginas locales (asistente de primer uso y
+// territorios) — la superficie de perfiles y conmutación de PC-F-C.3.
+mod comandos;
 
 // ---------- estado compartido del arranque -------------------------------------
 
-/// Lo que el ciclo de vida comparte entre el hilo de arranque y el cierre de
-/// la ventana: la orden de cancelación (para un arranque a mitad), el hilo
-/// que lo ejecuta y el manejable del runtime una vez listo.
+/// Lo que el ciclo de vida comparte entre el hilo de arranque, el menú y el
+/// cierre de la ventana.
+///
+/// PC-F-C.3: la cancelación y el hilo son RE-ARMABLES (Mutex, no valores
+/// fijos): la conmutación de territorio tumba el arranque/hilo/runtime
+/// actuales y arma los suyos; `origen_local` es el origen de las páginas
+/// LOCALES de la cáscara (capturado al abrir la ventana en /arranque/) —
+/// conmutar su camino es cómo el menú llega a las páginas sin URL absoluta
+/// de plataforma alguna (tauri:// en Linux, tauri.localhost en Windows).
 struct EstadoArranque {
-    /// Cancelación observada por el motor en cada espera (cierre temprano).
-    cancelacion: Cancelacion,
-    /// Hilo del arranque (se une al salir: sin hilos vivos tras el cierre).
+    /// Cancelación del arranque en curso (re-armable: cada arranque trae la
+    /// suya; el cierre de ventana cancela la vigente).
+    cancelacion: Mutex<Cancelacion>,
+    /// Hilo del arranque en curso (se une al salir: sin hilos vivos tras el
+    /// cierre; re-armable por cada conmutación).
     hilo: Mutex<Option<JoinHandle<()>>>,
     /// El runtime listo (alguien tiene que tumbarlo al cerrar la ventana).
     manejable: Mutex<Option<Manejable>>,
+    /// Origen de las páginas locales de la cáscara (para navegar a
+    /// asistente/territorios desde el menú o el primer uso).
+    origen_local: Mutex<Option<Url>>,
 }
 
 // ---------- resolución de la configuración -------------------------------------
@@ -60,11 +82,12 @@ struct EstadoArranque {
 /// marca `suite.pin.json` + `sidecar/sidecar.mjs`.
 ///
 /// POR QUÉ sin rutas mágicas: el criterio de C.2 exige que el artefacto
-/// llegue por `dist/plataforma-standalone-<sha12>` del pin y la base por
-/// `--pg-url` — la raíz es la única coordenada que falta y se resuelve con
-/// marcas visibles del propio repo. En el producto empaquetado (PC-F-F) los
-/// recursos viajarán junto al binario y esta función encontrará las marcas
-/// igual; hasta entonces, la app de desarrollo corre desde el repo.
+/// llegue por `dist/plataforma-standalone-<sha12>` del pin y la base por el
+/// perfil activo de C.3 — la raíz es la única coordenada que falta y se
+/// resuelve con marcas visibles del propio repo. En el producto empaquetado
+/// (PC-F-F) los recursos viajarán junto al binario y esta función
+/// encontrará las marcas igual; hasta entonces, la app de desarrollo corre
+/// desde el repo.
 fn resolver_raiz() -> Option<PathBuf> {
     if let Ok(raiz) = std::env::var("CONSTRUHUB_RAIZ") {
         let raiz = PathBuf::from(raiz);
@@ -94,16 +117,192 @@ fn raiz_es_de_repo(carpeta: &Path) -> bool {
         && carpeta.join("sidecar").join("sidecar.mjs").is_file()
 }
 
-/// La URL del PostgreSQL local por TCP. Puerta INTERINA de PC-F-C.2: hasta
-/// que existan los perfiles territoriales (PC-F-C.3, que la guardará en
-/// perfiles.json junto a los secretos) y el clúster embebido (PC-F-B.3, que
-/// entrará por esta misma puerta), el escritorio de desarrollo la recibe del
-/// entorno. Sin ella el diagnóstico es claro y la ventana queda en la página
-/// de arranque (las páginas de error son PC-F-C.4).
-fn resolver_pg_url() -> Option<String> {
-    match std::env::var("CONSTRUHUB_PG_URL") {
-        Ok(url) if !url.trim().is_empty() => Some(url),
-        _ => None,
+// ---------- navegación de las páginas locales -----------------------------------
+
+/// Navega la WebView a una PÁGINA LOCAL de la cáscara (asistente,
+/// territorios) cambiando el camino del origen local capturado al abrir la
+/// ventana: jamás una URL absoluta de plataforma (tauri:// vs
+/// tauri.localhost) — el origen ya es el correcto, solo cambia la ruta.
+fn navegar_local(manejador: &AppHandle, camino: &str) {
+    let Some(ventana) = manejador.get_webview_window("principal") else {
+        eprintln!("· cáscara: la ventana «principal» ya no existe");
+        return;
+    };
+    let origen = {
+        let estado = manejador.state::<EstadoArranque>();
+        let guardia = estado
+            .origen_local
+            .lock()
+            .unwrap_or_else(|envenenado| envenenado.into_inner());
+        guardia.clone()
+    };
+    let Some(mut destino) = origen else {
+        eprintln!("✗ cáscara: sin origen local capturado — no se puede navegar a {camino}");
+        return;
+    };
+    destino.set_path(camino);
+    if let Err(fallo) = ventana.navigate(destino) {
+        eprintln!("✗ cáscara: no se pudo navegar a {camino} ({fallo})");
+    }
+}
+
+/// Navega la WebView a la SUITE (el runtime listo actual) — «Volver a la
+/// suite» del menú. Sin runtime vivo no navega: el diagnóstico queda en el
+/// registro y la página de territorios (desde donde se llegó) sigue siendo
+/// la superficie correcta para arrancarlo de nuevo.
+fn navegar_suite(manejador: &AppHandle) {
+    let Some(ventana) = manejador.get_webview_window("principal") else {
+        return;
+    };
+    let url = {
+        let estado = manejador.state::<EstadoArranque>();
+        let guardia = estado
+            .manejable
+            .lock()
+            .unwrap_or_else(|envenenado| envenenado.into_inner());
+        guardia.as_ref().map(|runtime| runtime.url().to_string())
+    };
+    match url {
+        Some(url) => {
+            // La URL del runtime ya llegó validada por el motor (solo
+            // http://127.0.0.1:<puerto>): si el parse fallara igual, se
+            // reporta y la WebView se queda donde está — sin panic.
+            let destino = Url::parse(&url).inspect_err(|fallo| {
+                eprintln!("✗ cáscara: la URL del runtime no es navegable ({fallo}) — {url}");
+            });
+            if let Ok(destino) = destino {
+                if let Err(fallo) = ventana.navigate(destino) {
+                    eprintln!("✗ cáscara: no se pudo volver a la suite ({fallo}) — {url}");
+                }
+            }
+        }
+        None => {
+            eprintln!(
+                "· menú: no hay runtime vivo — la página de territorios o el asistente saben \
+                 arrancarlo"
+            );
+        }
+    }
+}
+
+// ---------- conmutación de territorio (PC-F-C.3) --------------------------------
+
+/// Detiene el runtime actual (si vive) y arranca con el perfil ACTIVO de
+/// perfiles.json — o abre el asistente de primer uso si no hay perfiles.
+///
+/// Es la ÚNICA vía de arranque de la cáscara: la usa el `setup` inicial y la
+/// usa el comando `runtime_conmutar` de la páginas (la conmutación de
+/// territorio con REINICIO del runtime: parar el Manejable actual → arrancar
+/// con la URL del perfil activo — el motor de C.2 ya exponía detener/arrancar).
+/// El trabajo corre en un hilo propio: detener espera el cierre limpio del
+/// contrato (tope de 15 s del motor) y la interfaz no se congela.
+///
+/// SECUENCIA (mismo orden que el cierre de la ventana — sin carreras):
+///   1. Cancelar el arranque en curso y UNIR su hilo (ya sea porque terminó
+///      por la cancelación o porque guardó su manejable, aquí no sigue vivo
+///      ninguno de la conmutación anterior).
+///   2. Detener el runtime listo: cierre de stdin (EOF → código 0); kill
+///      solo si el tope vence — nunca la primera opción.
+///   3. Releer perfiles.json DEL DISCO (la verdad entre conmutaciones) y
+///      armar el arranque nuevo; sin perfil activo → asistente.
+fn conmutar(manejador: &AppHandle) {
+    let manejador = manejador.clone();
+    std::thread::spawn(move || {
+        let estado = manejador.state::<EstadoArranque>();
+
+        // 1. Cancelar y unir el arranque anterior (candado solo el take).
+        let cancelacion_previa = {
+            let guardia = estado
+                .cancelacion
+                .lock()
+                .unwrap_or_else(|envenenado| envenenado.into_inner());
+            guardia.clone()
+        };
+        cancelacion_previa.store(true, Ordering::Relaxed);
+        let hilo_previo = {
+            let mut guardia = estado
+                .hilo
+                .lock()
+                .unwrap_or_else(|envenenado| envenenado.into_inner());
+            guardia.take()
+        };
+        if let Some(hilo) = hilo_previo {
+            let _ = hilo.join();
+        }
+
+        // 2. Detener el runtime listo (el candado solo envuelve el take —
+        //    detener corre fuera de él).
+        let runtime_previo = {
+            let mut guardia = estado
+                .manejable
+                .lock()
+                .unwrap_or_else(|envenenado| envenenado.into_inner());
+            guardia.take()
+        };
+        if let Some(runtime) = runtime_previo {
+            let cierre = runtime.detener();
+            eprintln!(
+                "· conmutación: runtime del territorio anterior detenido (código {}, forma {:?})",
+                cierre
+                    .codigo
+                    .map(|c| c.to_string())
+                    .unwrap_or_else(|| "sin reportar".to_string()),
+                cierre.forma
+            );
+        }
+
+        // 3. Arrancar con el perfil activo (o abrir el asistente).
+        lanzar_con_perfil_activo(&manejador);
+    });
+}
+
+/// Lee el perfil ACTIVO de perfiles.json (del disco, siempre) y arma el
+/// arranque del runtime con su URL; sin perfil activo abre el asistente de
+/// primer uso — la primera pantalla que ve quien instala la app.
+fn lanzar_con_perfil_activo(manejador: &AppHandle) {
+    // El directorio de configuración del usuario (mismo que el sidecar resuelve
+    // para los secretos — perfiles.json vive junto a secretos.json, ADR-0003).
+    let dir_config = match construchub_orquestacion::perfiles::directorio_config() {
+        Ok(dir) => dir,
+        Err(fallo) => {
+            eprintln!("✗ perfiles: {fallo}");
+            return;
+        }
+    };
+    let pg_url = match construchub_orquestacion::perfiles::url_base_activa(&dir_config) {
+        Ok(Some(url)) => url,
+        Ok(None) => {
+            eprintln!("· perfiles: sin territorio activo — abriendo el asistente de primer uso");
+            navegar_local(manejador, "/asistente/index.html");
+            return;
+        }
+        Err(fallo) => {
+            // Registro dañado: el diagnóstico íntegro en el registro de la
+            // cáscara (la página de error con su arreglo llega en PC-F-C.4).
+            eprintln!("✗ perfiles: {fallo}");
+            return;
+        }
+    };
+
+    // Armar la cancelación y el hilo nuevos (re-armables: los anteriores se
+    // tumbaron en `conmutar`).
+    let cancelacion = cancelacion_nueva();
+    {
+        let estado = manejador.state::<EstadoArranque>();
+        let mut guardia = estado
+            .cancelacion
+            .lock()
+            .unwrap_or_else(|envenenado| envenenado.into_inner());
+        *guardia = cancelacion.clone();
+    }
+    let hilo = lanzar_arranque(manejador.clone(), cancelacion, pg_url, dir_config);
+    {
+        let estado = manejador.state::<EstadoArranque>();
+        let mut guardia = estado
+            .hilo
+            .lock()
+            .unwrap_or_else(|envenenado| envenenado.into_inner());
+        *guardia = Some(hilo);
     }
 }
 
@@ -113,10 +312,17 @@ fn resolver_pg_url() -> Option<String> {
 /// ventana: al quedar listo navega la WebView a la URL del contrato; al
 /// fallar deja el diagnóstico en el registro de la cáscara (la página de
 /// error es C.4; la página de arranque queda como superficie interina).
-fn lanzar_arranque(manejador: &AppHandle, estado: &tauri::State<'_, EstadoArranque>) {
-    let cancelacion = estado.cancelacion.clone();
-    let manejador = manejador.clone();
-    let hilo = std::thread::spawn(move || {
+///
+/// La URL de la base llega del perfil ACTIVO (PC-F-C.3) y el directorio de
+/// configuración es el mismo de perfiles.json — así el sidecar genera sus
+/// secretos de sesión JUNTO al registro de perfiles del usuario.
+fn lanzar_arranque(
+    manejador: AppHandle,
+    cancelacion: Cancelacion,
+    pg_url: String,
+    dir_config: PathBuf,
+) -> JoinHandle<()> {
+    std::thread::spawn(move || {
         // Configuración de PRODUCTO: secuencia completa con el sidecar del
         // repositorio — sin puertas de prueba (esas viven en las pruebas).
         let Some(raiz) = resolver_raiz() else {
@@ -126,15 +332,8 @@ fn lanzar_arranque(manejador: &AppHandle, estado: &tauri::State<'_, EstadoArranq
             );
             return;
         };
-        let Some(pg_url) = resolver_pg_url() else {
-            eprintln!(
-                "✗ orquestación: falta CONSTRUHUB_PG_URL (URL del PostgreSQL local por TCP, sin \
-                 «neon.tech»). Puerta interina de PC-F-C.2: los perfiles territoriales (PC-F-C.3) \
-                 y el clúster embebido (PC-F-B.3) llegarán por aquí."
-            );
-            return;
-        };
-        let configuracion = Configuracion::nueva(&raiz, &pg_url);
+        let mut configuracion = Configuracion::nueva(&raiz, &pg_url);
+        configuracion.config_dir = Some(dir_config);
         match arrancar(&configuracion, &cancelacion) {
             Ok(manejable) => {
                 // El contrato cumplido: la suite YA sirve en esta URL (el
@@ -144,7 +343,7 @@ fn lanzar_arranque(manejador: &AppHandle, estado: &tauri::State<'_, EstadoArranq
                     // Los dos errores posibles (URL malformada — ya validada por
                     // el motor — y fallo de navegación) se aplanan a String para
                     // un solo diagnóstico en español del intento completo.
-                    let resultado = tauri::Url::parse(&url)
+                    let resultado = Url::parse(&url)
                         .map_err(|fallo| fallo.to_string())
                         .and_then(|destino| {
                             ventana.navigate(destino).map_err(|fallo| fallo.to_string())
@@ -152,7 +351,9 @@ fn lanzar_arranque(manejador: &AppHandle, estado: &tauri::State<'_, EstadoArranq
                     match resultado {
                         Ok(()) => eprintln!("· cáscara: WebView apuntada a la suite local ({url})"),
                         Err(fallo) => eprintln!(
-                            "✗ cáscara: no se pudo apuntar la WebView a {url} ({fallo}) — el \n                             runtime sigue vivo; cerrar la ventana lo apaga limpio"
+                            "✗ cáscara: no se pudo apuntar la WebView a {url} ({fallo}) — el \
+                             runtime sigue vivo; el menú «Volver a la suite» reintenta la \
+                             navegación"
                         ),
                     }
                 } else {
@@ -164,7 +365,10 @@ fn lanzar_arranque(manejador: &AppHandle, estado: &tauri::State<'_, EstadoArranq
                 // Alguien tiene que poder tumbarlo: el estado global guarda
                 // el manejable hasta el RunEvent::Exit.
                 if let Some(estado) = manejador.try_state::<EstadoArranque>() {
-                    *estado.manejable.lock().unwrap_or_else(|e| e.into_inner()) = Some(manejable);
+                    *estado
+                        .manejable
+                        .lock()
+                        .unwrap_or_else(|envenenado| envenenado.into_inner()) = Some(manejable);
                 }
             }
             Err(fallo) => {
@@ -173,8 +377,7 @@ fn lanzar_arranque(manejador: &AppHandle, estado: &tauri::State<'_, EstadoArranq
                 eprintln!("✗ orquestación: {fallo}");
             }
         }
-    });
-    *estado.hilo.lock().unwrap_or_else(|e| e.into_inner()) = Some(hilo);
+    })
 }
 
 // ---------- puerta de entrada ---------------------------------------------------
@@ -190,16 +393,73 @@ fn lanzar_arranque(manejador: &AppHandle, estado: &tauri::State<'_, EstadoArranq
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let aplicacion = tauri::Builder::default()
+        // Los comandos IPC de las páginas locales (asistente y territorios):
+        // perfiles_listar / perfiles_alta / perfiles_activar /
+        // runtime_conmutar / runtime_url (PC-F-C.3).
+        .invoke_handler(tauri::generate_handler![
+            comandos::perfiles_listar,
+            comandos::perfiles_alta,
+            comandos::perfiles_activar,
+            comandos::runtime_conmutar,
+            comandos::runtime_url,
+        ])
         .setup(|app| {
-            // Estado del arranque ANTES del hilo: el hilo guarda aquí su
-            // resultado y el cierre de la ventana lo consume.
-            let cancelacion = cancelacion_nueva();
+            // Estado del arranque ANTES de la conmutación inicial: sus hilos
+            // guardan aquí su resultado y el cierre de la ventana lo consume.
             app.manage(EstadoArranque {
-                cancelacion,
+                cancelacion: Mutex::new(cancelacion_nueva()),
                 hilo: Mutex::new(None),
                 manejable: Mutex::new(None),
+                origen_local: Mutex::new(None),
             });
-            lanzar_arranque(app.handle(), &app.state::<EstadoArranque>());
+
+            let Some(ventana) = app.get_webview_window("principal") else {
+                return Err("la ventana «principal» no existe en tauri.conf.json".into());
+            };
+
+            // Capturar el ORIGEN LOCAL de la cáscara: la ventana abre en
+            // /arranque/index.html (frontendDist: paginas) — ese origen
+            // (tauri://localhost en Linux, http://tauri.localhost en Windows)
+            // es el único desde el que el menú y el primer uso navegan a
+            // asistente/territorios sin inventar URLs por plataforma.
+            {
+                let estado = app.state::<EstadoArranque>();
+                let mut guardia = estado
+                    .origen_local
+                    .lock()
+                    .unwrap_or_else(|envenenado| envenenado.into_inner());
+                *guardia = Some(
+                    ventana
+                        .url()
+                        .map_err(|fallo| format!("sin URL inicial de la ventana: {fallo}"))?,
+                );
+            }
+
+            // MENÚ TERRITORIAL (PC-F-C.3): «Territorios…» abre la página de
+            // perfiles (alta/activación/conmutación) desde cualquier punto —
+            // incluso con la suite servida; «Volver a la suite» regresa al
+            // runtime vivo (o lo avisa si no lo hay). Menú nativo y no un
+            // botón dentro de la suite: la suite NO se toca (ADR-0004) — el
+            // pegamento vive en la cáscara.
+            let item_territorios =
+                MenuItem::with_id(app, "territorios", "Territorios…", true, None::<&str>)?;
+            let item_suite =
+                MenuItem::with_id(app, "volver-suite", "Volver a la suite", true, None::<&str>)?;
+            let menu = Menu::with_items(app, &[&item_territorios, &item_suite])?;
+            ventana.set_menu(menu)?;
+            // El despacho del menú: la cáscara entera habla español (directriz
+            // 1 — y el usuario final es personal técnico de la construcción).
+            app.on_menu_event(|manejador, evento| match evento.id().0.as_str() {
+                "territorios" => navegar_local(manejador, "/territorios/index.html"),
+                "volver-suite" => navegar_suite(manejador),
+                otro => eprintln!("· menú: elemento sin despacho («{otro}»)"),
+            });
+
+            // Arranque inicial de la app: conmutar lee perfiles.json y arma
+            // el runtime del perfil activo — o abre el asistente de primer
+            // uso (la puerta interina CONSTRUHUB_PG_URL de C.2 ya no existe:
+            // el perfil activo es la única fuente de la URL de la base).
+            conmutar(app.handle());
             Ok(())
         })
         .build(tauri::generate_context!())
@@ -219,19 +479,27 @@ pub fn run() {
         if !matches!(evento, RunEvent::Exit) {
             return;
         }
+        let estado = manejador.state::<EstadoArranque>();
         // 1. Cancelar un arranque aún en curso (el motor mata al sidecar a
-        //    mitad y devuelve Cancelado — sin huérfanos).
-        manejador
-            .state::<EstadoArranque>()
-            .cancelacion
-            .store(true, Ordering::Relaxed);
+        //    mitad y devuelve Cancelado — sin huérfanos). El candado vive
+        //    solo lo que tarda clonar la cancelación vigente.
+        let cancelacion = {
+            let guardia = estado
+                .cancelacion
+                .lock()
+                .unwrap_or_else(|envenenado| envenenado.into_inner());
+            guardia.clone()
+        };
+        cancelacion.store(true, Ordering::Relaxed);
         // 2. Esperar al hilo: ya sea porque terminó por la cancelación o
         //    porque guardó su manejable, aquí no sigue vivo ninguno. El
         //    candado vive solo lo que tarda sacar el JoinHandle (bloque
         //    explícito): nunca se sostiene mientras se une al hilo.
         let hilo = {
-            let estado = manejador.state::<EstadoArranque>();
-            let mut guardia = estado.hilo.lock().unwrap_or_else(|e| e.into_inner());
+            let mut guardia = estado
+                .hilo
+                .lock()
+                .unwrap_or_else(|envenenado| envenenado.into_inner());
             guardia.take()
         };
         if let Some(hilo) = hilo {
@@ -242,8 +510,10 @@ pub fn run() {
         //    vence, el motor recurre al kill. El candado solo envuelve el
         //    take — detener corre fuera de él.
         let manejable = {
-            let estado = manejador.state::<EstadoArranque>();
-            let mut guardia = estado.manejable.lock().unwrap_or_else(|e| e.into_inner());
+            let mut guardia = estado
+                .manejable
+                .lock()
+                .unwrap_or_else(|envenenado| envenenado.into_inner());
             guardia.take()
         };
         if let Some(manejable) = manejable {

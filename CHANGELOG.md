@@ -8,6 +8,53 @@ refleja en la vista «Novedades» de la app (directriz 5 de AGENTS.md).
 ## [Sin publicar]
 
 ### Agregado
+- **PC-F-C.3 (perfiles territoriales) cerrada — el criterio de la sección
+  verificado: alta del segundo territorio («Cayo Largo del Sur») por DATOS,
+  sin cambios de código, con conmutación entre bases aisladas por
+  territorio:**
+  - `src-tauri/orquestacion/src/perfiles.rs` — **el modelo territorial de
+    ADR-0003 como registro local**: `perfiles.json` junto a `secretos.json`
+    en la configuración del usuario (mismo directorio que B.4 y misma puerta
+    de pruebas `CONSTRUHUB_CONFIG_DIR`), con alta que activa, activación
+    pura (conmutación de apuntador), validación de la URL de la base con
+    la MISMA guarda anti-Neon del motor (ADR-0002) y endpoint Neon opcional
+    por perfil (la credencial del sync futuro vive solo ahí — directriz 2).
+    Lector/escritor JSON mínimo A MANO (~200 líneas, con sustitutos UTF-16
+    y escapes, probado): el motor sigue std puro — cero dependencias
+    nuevas; la escritura es atómica (tmp + rename, 0600, patrón de
+    `configuracion.mjs`).
+  - **La cáscara sustituye la puerta interina `CONSTRUHUB_PG_URL`**: el
+    arranque lee SIEMPRE del disco el perfil activo de `perfiles.json`
+    (`conmutar`: detener el runtime actual → cancelar y unir su hilo →
+    arrancar con la URL del perfil activo — la conmutación de territorio es
+    un REINICIO del runtime, no un intercambio en caliente). Sin perfiles:
+    el **asistente de primer uso** (`paginas/asistente/`) da de alta el
+    territorio inicial con «Isla de la Juventud» predeterminado; el MENÚ
+    nativo «Territorios…» abre la página de perfiles con la suite servida o
+    no, y «Volver a la suite» regresa al runtime vivo.
+  - `src-tauri/src/comandos.rs` — **comandos IPC con guarda de origen
+    local** (`perfiles_listar/alta/activar`, `runtime_conmutar`,
+    `runtime_url`): solo las páginas locales de la cáscara los invocan — la
+    suite servida en 127.0.0.1 no manipula territorios (mínimo privilegio,
+    permiso a permiso). `withGlobalTauri` + `ipc:`/`ipc.localhost` en la
+    CSP del `tauri.conf.json` para el puente de las páginas estáticas; la
+    URL de la base se muestra enmudecida en las páginas. `serde` declarado
+    explícito en la cáscara: ya vivía en el grafo por Tauri (el lock solo
+    suma una línea, cero crates nuevos).
+  - **Pruebas (directriz 3), en el crate del motor junto a las de C.2:**
+    13 unitarias de perfiles (JSON ida y vuelta, sustitutos, slug con
+    acentos, ids únicos, validaciones con las guardas del motor, altas
+    inválidas no tocan el registro, persistencia, corrupto, apuntador
+    huérfano, puerta de configuración) + `tests/perfiles.rs` (la capa de
+    DATOS del criterio: primer uso → alta Isla → alta segundo territorio por
+    la MISMA API → conmutación de ida y vuelta → registro dañado con
+    diagnóstico) + `tests/conmutacion.rs` (**el CRITERIO con runtime
+    real**: dos clústeres efímeros aislados por territorio, arranque contra
+    la base de la Isla → salud 200 → cierre limpio 0 → alta de «Cayo Largo
+    del Sur» por datos → releída del activo → arranque contra SU base →
+    salud 200 → cierre limpio — verificado en local, 4.97 s, y en la CI).
+    CI: `rust` suma `--test perfiles` (Rust pelado); `build` suma la
+    conmutación tras el ciclo de vida (artefacto real del pin).
 - **PC-F-C.2 (orquestación Rust del runtime) cerrada — el criterio de la
   sección verificado: ciclo de vida completo estable en 20 arranques
   consecutivos (34,1 s, 20/20):**

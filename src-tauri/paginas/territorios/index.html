@@ -1,0 +1,93 @@
+<!doctype html>
+<!--
+  QUÉ: página local TERRITORIOS de la cáscara (PC-F-C.3): el panel del modelo
+  territorial del ADR-0003 — lista los perfiles, activa el elegido (con
+  REINICIO del runtime: cada territorio con su base local aislada) y da de
+  alta territorios nuevos. Se llega desde el menú «Territorios…» de la
+  ventana, con la suite servida o no.
+  POR QUÉ: alta/activación de territorio es DATO (perfiles.json), no código:
+  «Cayo Largo del Sur» se agrega aquí, sin una línea nueva de Rust (criterio
+  de la sección). El botón «Volver a la suite» no reinicia nada: solo navega
+  de vuelta al runtime vivo si lo hay.
+  CONVENCIÓN: sin un solo atributo de estilo ni script inline — la CSP de
+  tauri.conf.json solo permite assets locales ('self'); lo visual vive en
+  territorios.css, la lógica en territorios.js. Español de Cuba en todo lo
+  visible.
+-->
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ConstrucHub Suite PC — Territorios</title>
+  <link rel="stylesheet" href="territorios.css" />
+  <link rel="icon" type="image/svg+xml" href="../arranque/logo.svg" />
+</head>
+<body>
+  <main class="territorios">
+    <header class="territorios-encabezado">
+      <img class="territorios-logo" src="../arranque/logo.svg" alt="ConstrucHub Suite PC" width="64" height="64" />
+      <div>
+        <h1 class="territorios-titulo">Territorios</h1>
+        <p class="territorios-sub">
+          Cada territorio tiene su propia base de datos local, aislada de las demás (ADR-0003).
+          Activar uno reinicia el runtime con SU base — unos segundos, sin perder datos.
+        </p>
+      </div>
+    </header>
+
+    <section class="territorios-seccion">
+      <h2 class="territorios-subtitulo">Territorios registrados</h2>
+      <table class="territorios-tabla">
+        <thead>
+          <tr>
+            <th scope="col">Territorio</th>
+            <th scope="col">Base de datos local</th>
+            <th scope="col">Neon</th>
+            <th scope="col">Estado</th>
+            <th scope="col"></th>
+          </tr>
+        </thead>
+        <tbody id="lista">
+          <tr>
+            <td colspan="5" class="territorios-vacio">Cargando los perfiles…</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="territorios-seccion">
+      <h2 class="territorios-subtitulo">Territorio nuevo</h2>
+      <form class="territorios-forma" id="forma-territorios">
+        <label class="territorios-campo">
+          <span class="territorios-rotulo">Nombre del territorio</span>
+          <input class="territorios-entrada" type="text" name="nombre" id="nombre"
+                 placeholder="Cayo Largo del Sur" autocomplete="off" required />
+        </label>
+        <label class="territorios-campo">
+          <span class="territorios-rotulo">URL de la base de datos local</span>
+          <input class="territorios-entrada" type="text" name="url" id="url"
+                 placeholder="postgresql://usuario@127.0.0.1:5432/territorio_cayo_largo"
+                 autocomplete="off" required />
+        </label>
+        <label class="territorios-campo">
+          <span class="territorios-rotulo">Endpoint Neon del territorio (opcional)</span>
+          <input class="territorios-entrada" type="text" name="neon" id="neon"
+                 placeholder="postgresql://usuario@ep-…neon.tech/base?sslmode=require"
+                 autocomplete="off" />
+        </label>
+        <p class="territorios-error" id="error" role="alert" hidden></p>
+        <button class="territorios-boton" type="submit" id="boton">Crear y activar territorio</button>
+      </form>
+    </section>
+
+    <p class="territorios-nota" id="nota"></p>
+
+    <footer class="territorios-pie">
+      <button class="territorios-vuelta" type="button" id="volver">Volver a la suite</button>
+      <span>100 % offline · una base de datos por territorio</span>
+      <span>versión 0.1.0</span>
+    </footer>
+  </main>
+  <script src="territorios.js" defer></script>
+</body>
+</html>

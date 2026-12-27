@@ -1,0 +1,159 @@
+/* =============================================================================
+   ASISTENTE DE PRIMER USO — estilos (PC-F-C.3)
+   =============================================================================
+   QUÉ: apariencia del asistente que da de alta el territorio inicial: misma
+   identidad visual de la pantalla de arranque (azul profundo de la marca,
+   logo, acento ámbar de obra) con una forma de tres campos y un botón.
+   POR QUÉ: es la primera INTERACCIÓN del usuario con el modelo territorial
+   (ADR-0003): debe verse tan nativa y sobria como el arranque, sin fuentes,
+   imágenes ni estilos remotos (la app es 100 % offline y la CSP de
+   tauri.conf.json solo permite assets locales — 'self').
+   CONVENCIÓN: clases prefijadas con «asistente-» para no chocar con los
+   estilos de la suite si la WebView apunta a 127.0.0.1; cero estilos inline
+   en el HTML (la CSP los bloquearía).
+   ========================================================================== */
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+}
+
+body {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #0e2a47;
+  color: #f4f7fb;
+  font-family: "Segoe UI", "Tahoma", system-ui, sans-serif;
+}
+
+.asistente {
+  display: flex;
+  flex-direction: column;
+  max-width: 640px;
+  padding: 0 40px;
+  text-align: left;
+}
+
+.asistente-logo {
+  width: 96px;
+  height: 96px;
+  margin: 0 auto;
+}
+
+.asistente-titulo {
+  margin: 20px 0 8px 0;
+  font-size: 26px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+  text-align: center;
+}
+
+.asistente-sub {
+  margin: 0 0 28px 0;
+  font-size: 14.5px;
+  line-height: 1.65;
+  color: #b9c8da;
+  text-align: center;
+}
+
+/* La forma: campos apilados con rótulo propio (el <label> envuelve al
+   control entero — el objetivo táctil del rótulo ES el campo). */
+.asistente-campo {
+  display: block;
+  margin-bottom: 18px;
+}
+
+.asistente-rotulo {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #ffd48a;
+}
+
+.asistente-entrada {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  font-size: 15px;
+  font-family: "Cascadia Mono", "Consolas", monospace;
+  color: #f4f7fb;
+  background: #0a2036;
+  border: 1px solid #2c4a6e;
+  border-radius: 6px;
+  outline: none;
+}
+
+.asistente-entrada:focus {
+  border-color: #f6a21b;
+}
+
+.asistente-ayuda {
+  display: block;
+  margin-top: 6px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #7d92ab;
+}
+
+/* El error de la cáscara viaja como texto (String en español): se muestra
+   tal cual — role="alert" anuncia el cambio a los lectores de pantalla. */
+.asistente-error {
+  margin: 4px 0 14px 0;
+  padding: 10px 12px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: #ffb4b4;
+  background: rgba(178, 34, 34, 0.22);
+  border: 1px solid rgba(178, 34, 34, 0.5);
+  border-radius: 6px;
+}
+
+.asistente-boton {
+  margin-top: 8px;
+  padding: 12px 24px;
+  font-size: 16px;
+  font-weight: 600;
+  color: #0e2a47;
+  background: #f6a21b;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.asistente-boton:hover {
+  background: #ffd48a;
+}
+
+.asistente-boton:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+
+/* Nota de progreso («creando el territorio…»): el aro del arranque, en
+   pequeño, junto al texto. */
+.asistente-nota {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 22px;
+  margin: 12px 0 0 0;
+  font-size: 13.5px;
+  color: #ffd48a;
+}
+
+.asistente-nota::empty {
+  display: none;
+}
+
+.asistente-pie {
+  display: flex;
+  gap: 24px;
+  justify-content: center;
+  margin-top: 40px;
+  font-size: 12.5px;
+  color: #7d92ab;
+}
