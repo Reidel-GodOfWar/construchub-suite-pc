@@ -67,12 +67,16 @@ construchub-suite-pc/
 │                             # sesión del usuario y guarda de salud (API + CLI)
 ├── src-tauri/                # cáscara Tauri 2 (andamio de PC-F-C.1)
 │   ├── orquestacion/         # motor del runtime (PC-F-C.2): crate std puro con
-│   │                         # la secuencia PG → migraciones → sidecar →
-│   │                         # SIDECAR_LISTO, el apagado limpio por EOF de
-│   │                         # stdin y los módulos `perfiles` (C.3,
+│   │                         # la secuencia PG → base del territorio →
+│   │                         # sidecar → SIDECAR_LISTO, el apagado limpio por
+│   │                         # EOF de stdin y los módulos `perfiles` (C.3,
 │   │                         # perfiles.json — ADR-0003), `diagnostico`
-│   │                         # (C.4, mapeo «fallo → página») y `novedades`
+│   │                         # (C.4, mapeo «fallo → página»), `novedades`
 │   │                         # (C.5, CHANGELOG incrustado por include_str!)
+│   │                         # y `migraciones` (D.1: la base del territorio
+│   │                         # nace si falta y las migraciones del pin se
+│   │                         # aplican SOLO si falta alguna — cliente mínimo
+│   │                         # del protocolo de PG, std puro)
 │   ├── src/comandos.rs      # comandos IPC de las páginas locales (C.3–C.5):
 │   │                         # perfiles, conmutación del runtime, diagnóstico
 │   │                         # y novedades, con guarda de origen local

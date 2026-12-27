@@ -53,8 +53,10 @@ El detalle técnico completo está en los
 
 **Fases PC-F-0, PC-F-A, PC-F-B y PC-F-C CERRADAS: los hitos M0–M3
 verificados — la última en cerrarse fue B.3 (PostgreSQL embebido para
-Windows), con la que M2 quedó completo.** El humo offline end-to-end de
-B.5 demostró la propiedad central del proyecto (ADR-0002): ingresar → panel
+Windows), con la que M2 quedó completo; la fase PC-F-D (persistencia local)
+está abierta con su primera sección ya cerrada (D.1).** El humo offline
+end-to-end de B.5 demostró la propiedad central del proyecto (ADR-0002):
+ingresar → panel
 → `/gestion`, `/precons`, `/obra` con la sesión creada, usada y revocada
 contra el runtime local, **con la red cortada de verdad** (14/14
 verificaciones — evidencia en la bitácora de la sesión 5). **El PostgreSQL
@@ -71,7 +73,7 @@ está andamiada (`src-tauri/`, C.1: Tauri 2.13.1 con lock sellado, ventana
 1440×900, CSP apretada a `127.0.0.1`, identifier propio, página de arranque
 e iconos de marca) y **la orquestación del runtime ya vive en Rust (C.2)**:
 el motor `src-tauri/orquestacion/` (crate std puro) ejecuta la secuencia
-PostgreSQL → migraciones → sidecar → `SIDECAR_LISTO` y la cáscara apunta la
+PostgreSQL → base del territorio → sidecar → `SIDECAR_LISTO` y la cáscara apunta la
 WebView a la suite servida y apaga limpio al cerrar la ventana — **el
 criterio de la sección está verificado: ciclo de vida completo estable en
 20 arranques consecutivos (20/20, evidencia en la bitácora de la sesión 7)**,
@@ -94,8 +96,17 @@ que pinta el historial del repo sección a sección (Keep-a-Changelog, la más
 reciente primero — patrón `changelog.ts` del módulo Control de Obra del
 original), con el CHANGELOG incrustado en el binario por `include_str!`;
 **el criterio verificado: el CHANGELOG del repo se muestra dentro de la app
-(bitácora de la sesión 10)**. Sigue PC-F-D.1 (primer arranque por perfil con
-migraciones idempotentes) según el
+(bitácora de la sesión 10)**. **La persistencia territorial arrancó con el
+pie derecho (D.1): el PRIMER arranque por perfil** — la base del TERRITORIO
+nace con `CREATE DATABASE` del propio motor (un cliente mínimo del protocolo
+de PostgreSQL, std puro: la línea de binarios pineada no trae `createdb` ni
+`psql`) y las migraciones del original del vendor del pin se aplican SOLO si
+falta alguna, consultando la tabla `_prisma_migrations` de la base (la verdad
+única, no un marcador que pueda quedar viejo) — **el criterio verificado: el
+segundo arranque no re-aplica nada (11/11 ya en la base, sin tocar prisma),
+con ambos arranques sirviendo la suite (bitácora de la sesión 12)**. Sigue
+PC-F-D.2 (semilla inicial — decisión del orquestador: arranque vacío o carga
+desde producción) según el
 [Plan Maestro](docs/planificacion/Plan-Maestro.md). El puntero vivo de
 «dónde continuar» está en
 [`docs/bitacora/ESTADO-ACTUAL.md`](docs/bitacora/ESTADO-ACTUAL.md).

@@ -8,9 +8,10 @@
 //   1. Guarda de PostgreSQL con reintentos: la URL local (SIN «neon.tech»)
 //      debe aceptar conexiones TCP antes de seguir (hoy la base llega por
 //      TCP; el clúster embebido de B.3 entrará por esta misma puerta).
-//   2. Migraciones del original: `pnpm exec prisma migrate deploy` en el
-//      vendor del pin (dueño único de las migraciones hasta PC-F-D.1) —
-//      idempotente: el segundo arranque no re-aplica nada.
+//   2. Base del territorio (PC-F-D.1): se crea si falta (CREATE DATABASE
+//      idempotente) y las migraciones del original (vendor del pin, dueño
+//      único — ADR-0004) se aplican SOLO si falta alguna: el segundo
+//      arranque no re-aplica nada.
 //   3. Sidecar: `node sidecar/sidecar.mjs --pg-url <url>` con stdin PIPEADO
 //      (la punta de escritura queda en el Manejable) y salida reemitida a un
 //      registro interno en anillo para diagnóstico.
@@ -77,6 +78,15 @@ pub mod diagnostico;
 // CÁSCARA lo consume para el comando IPC `novedades_leer` de la vista
 // «Novedades»; std puro, sin ventana alguna, probado aquí.
 pub mod novedades;
+
+// PC-F-D.1: migraciones al PRIMER arranque por perfil — la base del
+// TERRITORIO se crea si falta (CREATE DATABASE idempotente contra la base
+// de mantenimiento) y las migraciones del original se aplican SOLO si falta
+// alguna (la tabla _prisma_migrations de la base es la verdad única, no un
+// marcador que pueda quedar viejo). PRIVADO al motor: la cáscara lo consume
+// por `arrancar`, como el resto de la secuencia; el original sigue siendo el
+// dueño único de las migraciones (ADR-0004).
+mod migraciones;
 
 // ---------- utilidades de concurrencia ----------------------------------------
 
@@ -284,7 +294,8 @@ pub struct Configuracion {
     /// ¿Vigilar el TCP de PostgreSQL antes de migrar? (producto: true; las
     /// pruebas del contrato del sidecar la apagan — no usan base alguna).
     pub guarda_pg: bool,
-    /// ¿Aplicar las migraciones del vendor? (producto: true hasta PC-F-D.1;
+    /// ¿Preparar la base del territorio? (crearla si falta + migraciones
+    /// del vendor SOLO si falta alguna — producto: true desde PC-F-D.1;
     /// las pruebas del contrato la apagan — validan la línea SIDECAR_LISTO).
     pub migraciones: bool,
     /// Proceso que hace de sidecar (producto: DelRepositorio).
@@ -353,6 +364,14 @@ pub enum Fallo {
         /// Últimas líneas de la salida del comando (enmudecidas).
         salida: String,
     },
+    /// La base del territorio no pudo prepararse para este arranque
+    /// (PC-F-D.1): crearla, leer su estado de migraciones o dejarla al día
+    /// falló. El mensaje trae la causa completa en español.
+    PreparacionBase {
+        /// Qué paso falló y por qué (ya sin secretos: lo capturado pasa por
+        /// el filtro del motor antes de llegar aquí).
+        detalle: String,
+    },
     /// El sidecar murió antes de emitir SIDECAR_LISTO (código 1 de fallo de
     /// arranque o 2 de uso incorrecto — contrato B.4).
     Sidecar {
@@ -399,6 +418,11 @@ impl std::fmt::Display for Fallo {
                  ¿está el vendor instalado? Corre antes: node scripts/build.mjs. Últimas líneas:\n{}",
                 carpeta.display(),
                 salida
+            ),
+            Fallo::PreparacionBase { detalle } => write!(
+                destino,
+                "la base de datos del territorio no pudo prepararse (crearla o dejar sus migraciones \
+                 al día): {detalle}"
             ),
             Fallo::Sidecar { codigo, registro } => write!(
                 destino,
@@ -659,77 +683,6 @@ fn esperar_postgres(
     }
 }
 
-/// Migraciones del original desde el vendor del pin (idempotentes):
-/// `pnpm exec prisma migrate deploy` en apps/plataforma, con DATABASE_URL
-/// por entorno (jamás por la línea de comandos — directriz 2). Hasta
-/// PC-F-D.1 las migraciones viven en el vendor; el dueño único sigue siendo
-/// el original (ADR-0004).
-fn aplicar_migraciones(
-    cfg: &Configuracion,
-    cancelacion: &Cancelacion,
-    registro: &Registro,
-) -> Result<(), Fallo> {
-    if cancelacion.load(Ordering::Relaxed) {
-        return Err(Fallo::Cancelado);
-    }
-    // Misma carpeta que usan los humos de B.2/B.4/B.5: la app del shell
-    // dentro del clon vendor del pin (su node_modules trae el CLI de prisma).
-    let carpeta = cfg
-        .raiz
-        .join(".vendor")
-        .join("construchub-suite")
-        .join("apps")
-        .join("plataforma");
-    if !carpeta.join("node_modules").is_dir() {
-        return Err(Fallo::Migraciones {
-            carpeta: carpeta.clone(),
-            salida: "el vendor no está instalado (falta node_modules de apps/plataforma)".into(),
-        });
-    }
-    let inicio = Instant::now();
-    let salida = Command::new("pnpm")
-        .args(["exec", "prisma", "migrate", "deploy"])
-        .current_dir(&carpeta)
-        // DATABASE_URL por entorno del proceso (directriz 2: la URL jamás
-        // toca la línea de comandos, donde sería visible en ps).
-        .env("DATABASE_URL", &cfg.pg_url)
-        .output();
-
-    let salida = match salida {
-        Ok(s) => s,
-        Err(fallo) => {
-            return Err(Fallo::Migraciones {
-                carpeta,
-                salida: format!(
-                    "no se pudo lanzar pnpm ({fallo}) — la versión exacta del original la instala \
-                     node scripts/build.mjs"
-                ),
-            })
-        }
-    };
-    if !salida.status.success() {
-        let texto = format!(
-            "{}{}",
-            String::from_utf8_lossy(&salida.stdout),
-            String::from_utf8_lossy(&salida.stderr)
-        );
-        let recorte = enmudecer_texto(&cfg.pg_url, &texto);
-        // Cola de la salida (últimas 15 líneas): el diagnóstico útil de un
-        // fallo de migraciones vive al final (prisma resume allí).
-        let todas: Vec<&str> = recorte.lines().collect();
-        let inicio = todas.len().saturating_sub(15);
-        return Err(Fallo::Migraciones {
-            carpeta,
-            salida: todas[inicio..].join("\n"),
-        });
-    }
-    registro.agregar(format!(
-        "· orquestación: migraciones del original (prisma migrate deploy, idempotente) — ok ({:.1} s)",
-        inicio.elapsed().as_secs_f32()
-    ));
-    Ok(())
-}
-
 /// Construye el comando del sidecar según la configuración: el del
 /// repositorio (producto, contrato B.4) o el personalizado de las pruebas.
 fn comando_sidecar(cfg: &Configuracion) -> Result<(String, Vec<String>), Fallo> {
@@ -804,9 +757,11 @@ pub fn arrancar(cfg: &Configuracion, cancelacion: &Cancelacion) -> Result<Maneja
     if cfg.guarda_pg {
         esperar_postgres(cfg, cancelacion, &registro)?;
     }
-    // 2. Migraciones del original, idempotentes (saltables solo en pruebas).
+    // 2. Base del territorio (PC-F-D.1): crearla si falta y aplicar las
+    //    migraciones del original SOLO si falta alguna — el segundo
+    //    arranque no re-aplica nada (saltable solo en pruebas del contrato).
     if cfg.migraciones {
-        aplicar_migraciones(cfg, cancelacion, &registro)?;
+        migraciones::preparar(cfg, cancelacion, &registro)?;
     }
     if cancelacion.load(Ordering::Relaxed) {
         return Err(Fallo::Cancelado);

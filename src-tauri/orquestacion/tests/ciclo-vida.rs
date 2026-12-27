@@ -6,9 +6,11 @@
 // servida → cierre limpio)». Cada arranque corre la secuencia de PRODUCTO
 // completa del motor contra la SUITE REAL del pin:
 //
-//   guarda de PostgreSQL (TCP con reintentos) → migraciones del original
-//   (pnpm exec prisma migrate deploy en el vendor, idempotente) → sidecar
-//   real (node sidecar/sidecar.mjs) → línea SIDECAR_LISTO → …
+//   guarda de PostgreSQL (TCP con reintentos) → base del territorio
+//   (PC-F-D.1: se crea si falta y las migraciones del original se aplican
+//   SOLO si falta alguna — este clúster corre contra la base de
+//   mantenimiento) → sidecar real (node sidecar/sidecar.mjs) → línea
+//   SIDECAR_LISTO → …
 //
 // …y cada cierre es lo que hace la cáscara al cerrar la ventana: la tubería
 // de stdin se suelta (EOF) y el sidecar apaga limpio con el código 0 del

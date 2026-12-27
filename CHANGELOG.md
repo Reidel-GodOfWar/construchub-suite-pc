@@ -8,6 +8,63 @@ refleja en la vista «Novedades» de la app (directriz 5 de AGENTS.md).
 ## [Sin publicar]
 
 ### Agregado
+- **PC-F-D.1 (primer arranque por perfil con migraciones idempotentes)
+  CERRADA — el criterio de la sección verificado: el segundo arranque no
+  re-aplica nada; bitácora con evidencia:**
+  - `src-tauri/orquestacion/src/migraciones.rs` — **la preparación de la
+    base del TERRITORIO en el MOTOR (std puro, como perfiles y diagnóstico)**:
+    (1) CREA la base del perfil si falta — `CREATE DATABASE` contra la base
+    de mantenimiento, con el 42P04 (duplicate_database) tratado como «ya
+    existía»; (2) consulta la tabla `_prisma_migrations` de la base (la
+    verdad única que el propio prisma deja) y la compara con las
+    migraciones que trae el VENDOR del pin (ADR-0004: el original es el
+    dueño único de las migraciones, este repo jamás las bifurca); (3)
+    lanza `pnpm exec prisma migrate deploy` SOLO si falta alguna y
+    re-verifica que la base quedó al día. La decisión de «qué ya está
+    hecho» vive en la BASE, no en un marcador junto a perfiles.json: un
+    marcador puede quedar viejo (base borrada, clúster reiniciado, pin
+    movido); la base no miente. Incluye el analizador DSN
+    (usuario/contraseña opcional/base, %XX decodificado como libpq y
+    guarda anti-Neon delegada al analizador del motor) y el
+    entrecomillado canónico de PG para el CREATE (nombres con comillas o
+    espacios llegan íntegros; >63 bytes se rechaza antes de que PG
+    trunque silenciosamente).
+  - **El cliente mínimo del protocolo de PostgreSQL (std puro — la
+    decisión de la sección)**: crear la base exige hablar con el servidor
+    ANTES de que exista base alguna sobre la que correr prisma, y la línea
+    de binarios pineada en B.3 NO trae `createdb` ni `psql` (verificado
+    en el espique de la sección). El protocolo necesario cabe en tres
+    mensajes — arranque (trust o contraseña en claro), consulta simple
+    (Query/ErrorResponse/DataRow/CommandComplete/ReadyForQuery) y
+    terminación — mismo canon que el mini-JSON de perfiles: cero
+    dependencias nuevas (el mínimo privilegio de C.1 se mantiene).
+    Lecciones del espique aplicadas: tras un ErrorResponse se sigue
+    leyendo hasta ReadyForQuery ANTES de devolver el error (la conexión
+    queda en reposo para la consulta siguiente); md5 y SCRAM se rechazan
+    con diagnóstico claro (el modelo del escritorio es confianza local —
+    ADR-0002, clúster de B.3).
+  - `Fallo::PreparacionBase` — el fallo nuevo del motor (crear/leer/dejar
+    al día la base del territorio falló) con diagnóstico íntegro en
+    español, mapeado a la página general de arranque del diagnóstico de
+    C.4 (la guía específica de la base queda para el fallo TCP, que es el
+    que el usuario puede resolver solo). El paso de migraciones de C.2
+    se reemplaza por `migraciones::preparar` — la secuencia queda
+    PG → base del territorio → sidecar; el flag de pruebas `migraciones`
+    sigue apagando el paso para el contrato del sidecar.
+  - **Pruebas (directriz 3):** 9 unitarias del módulo (DSN completo y por
+    defecto, rechazos Neon/camino profundo/%XX roto, entrecomillado con
+    límites de PG, DataRow con NULL, ErrorResponse, listado de migraciones
+    con la forma del vendor y su rechazo sin árbol) + `tests/migraciones.rs`
+    (**EL CRITERIO, ejecutable**): la base «isla_juventud» NO existe al
+    empezar; el PRIMER arranque la crea y aplica las migraciones del pin
+    por primera vez (línea exacta en el registro, con el conteo del
+    vendor); el SEGUNDO arranque no re-aplica NADA (la base ya registra
+    N/N — la línea del registro lo atestigua con «sin tocar prisma», y ni
+    «primera vez» ni re-creación aparecen); ambos arranques sirven la
+    suite (salud 200) y cierran limpio. CI: el job `build` suma
+    `--test migraciones` tras la conmutación; la higiene `estructura`
+    vigila los archivos canónicos nuevos (migraciones.rs,
+    tests/migraciones.rs).
 - **PC-F-B.3 (PostgreSQL embebido para Windows) CERRADA — con ella el hito
   M2 y la fase PC-F-B quedan completos; el criterio de la sección
   verificado en el runner de Windows de la CI: PG local acepta conexiones
@@ -360,10 +417,9 @@ refleja en la vista «Novedades» de la app (directriz 5 de AGENTS.md).
     (recordatorio de PC-F-A: se activa cuando existe el manifiesto).
 
 ### Planificado (siguientes hitos del Plan Maestro)
-- PC-F-B: cierre pendiente de B.3 (PostgreSQL embebido para Windows, sección
-  paralela independiente).
-- PC-F-D: persistencia local (migraciones al primer arranque por perfil,
-  respaldos, adaptador local de adjuntos).
+- PC-F-D: resto de la fase — semilla inicial (D.2, decisión del
+  orquestador: arranque vacío o carga desde producción), respaldos por
+  territorio (D.3) y adaptador local de adjuntos (D.4).
 - PC-F-E: sincronización territorial opcional con Neon.
 - PC-F-F: instaladores NSIS/MSI + auto-actualización + `release.yml`.
 - PC-F-G: endurecimiento y cierre (e2e offline en CI, suite de pruebas del
