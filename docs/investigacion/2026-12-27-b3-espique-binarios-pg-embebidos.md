@@ -71,6 +71,13 @@ estripado de la línea embedded-postgres: es el dato que faltaba para la
 
 ## Lo que queda de B.3 (la sección sigue ABIERTA)
 
+> **Cierre (sesión 11, 2026-12-27):** esta lista se saldó completa — el pin
+> vive en `scripts/pg.pin.json`, el pegamento `scripts/pg-embebido.mjs`
+> materializa y gobierna el clúster, y el job `pg-windows` de la CI corrió
+> el criterio en `windows-latest` con las mediciones publicadas en la
+> [bitácora de la sesión 11](../bitacora/2026-12-27-sesion-11-pc-f-b-3.md).
+> El texto de abajo queda como la foto del momento del espique.
+
 1. **El clúster embebido en `%APPDATA%`**: `initdb -D …%APPDATA%…` con
    usuario sin permisos elevados, `postgres.exe`/`pg_ctl.exe` con puerto
    dinámico y escucha solo en `127.0.0.1` — el MISMO patrón del clúster

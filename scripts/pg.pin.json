@@ -1,0 +1,9 @@
+{
+  "artefacto": "embedded-postgres-binaries-windows-amd64",
+  "version": "17.12.0",
+  "url": "https://repo1.maven.org/maven2/io/zonky/test/postgres/embedded-postgres-binaries-windows-amd64/17.12.0/embedded-postgres-binaries-windows-amd64-17.12.0.jar",
+  "sha256": "bebadbe868ed53adb1c12033a381e41005915205ea9fedaa2349f5467fa7016b",
+  "tamano_bytes": 23884116,
+  "fecha_pin": "2026-12-27",
+  "descripcion": "Binarios portables de PostgreSQL 17 para Windows (línea embedded-postgres de zonky, los EDB re-empaquetados y estripados por Maven Central): initdb.exe, postgres.exe, pg_ctl.exe y las DLLs de las que dependen, sin instalador, sin servicios y sin permisos elevados. La elección y la medición de tamaño constan en docs/investigacion/2026-12-27-b3-espique-binarios-pg-embebidos.md."
+}

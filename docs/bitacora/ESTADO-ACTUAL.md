@@ -5,32 +5,28 @@
 > de la última sesión y la sección indicada del Plan Maestro. Después
 > continúa exactamente donde dice «PRÓXIMA SECCIÓN».
 
-**Última actualización:** 2026-12-27 (sesión 10) · **Bitácora vigente:**
-[`2026-12-27-sesion-10-pc-f-c-5.md`](2026-12-27-sesion-10-pc-f-c-5.md)
+**Última actualización:** 2026-12-27 (sesión 11) · **Bitácora vigente:**
+[`2026-12-27-sesion-11-pc-f-b-3.md`](2026-12-27-sesion-11-pc-f-b-3.md)
 
 ## Dónde estamos
 
 - **Fase PC-F-0 (investigación y planificación): CERRADA** — M0 verificado.
 - **Fase PC-F-A (fundaciones del repo): CERRADA** — M1 verificado.
-- **Fase PC-F-B (espique del runtime local): EN CURSO** — B.1, B.2, B.4 y
-  B.5 cerradas; **solo falta B.3** (PostgreSQL embebido para Windows,
-  sección L independiente que corre en paralelo) para el hito M2 — con la
-  elección de binarios y la medición de tamaño YA publicadas (informe del
-  espique de la sesión 10).
-- **Fase PC-F-C (cáscara Tauri 2): CERRADA** — C.1–C.5 · **M3 verificado:**
-  - C.5: **la vista «Novedades» ya enlaza el CHANGELOG desde la app**
-    (directriz 5) — el MENÚ nativo «Novedades…» (junto a «Territorios…»)
-    abre la página local `paginas/novedades/` que pinta el historial del
-    repo sección a sección (Keep-a-Changelog, la más reciente primero —
-    patrón `changelog.ts` del módulo Control de Obra del original, como
-    referencia de forma). **El CHANGELOG llega al binario incrustado por
-    `include_str!`** (la decisión de empaquetado de la sección, documentada
-    en `orquestacion/src/novedades.rs`): una sola fuente de la verdad, sin
-    leer disco a tiempo de ejecución. El comando IPC `novedades_leer`
-    lleva la guarda de origen local de C.3; **criterio verificado: el
-    CHANGELOG del repo se muestra dentro de la app** (prueba
-    `tests/novedades.rs` N1–N5 — la cadena binario→motor→comando→página→
-    menú, 5/5 en local y en el job `rust` de la CI).
+- **Fase PC-F-B (espique del runtime local): CERRADA** — **M2 verificado
+  con el cierre de B.3 en la sesión 11**: la línea zonky embedded-postgres
+  17.12.0 pineada en `scripts/pg.pin.json` (Maven Central, URL
+  reproducible + SHA-256 — ADR-0004 aplicado a los binarios), materializada
+  y gobernada por `scripts/pg-embebido.mjs` (initdb del clúster en
+  `%APPDATA%`, `pg_ctl` con puerto dinámico solo en `127.0.0.1`, parada
+  `-m fast`, sin servicios ni permisos elevados). **Criterio verificado en
+  el job `pg-windows` de la CI (windows-latest): PG local acepta
+  conexiones TCP (5/5), arranque en frío 2,7 s + 0,3 s, arranque en
+  caliente 0,3 s, parada limpia sin huérfanos, 100,3 MiB en disco / 22,8
+  MiB de descarga.** La URL del clúster
+  (`postgresql://suite@127.0.0.1:<puerto>/postgres`) entra por la MISMA
+  puerta de la guarda de PG del motor — nada de `orquestacion/` cambió.
+- **Fase PC-F-C (cáscara Tauri 2): CERRADA** — C.1–C.5 · M3 verificado
+  (cierre y detalle por sección en la bitácora de la sesión 10).
 - Repo público con licencia MIT: `Reidel-GodOfWar/construchub-suite-pc`.
 - Pin sin cambios: `995a8e45…` de `suite.pin.json`.
 
@@ -52,23 +48,25 @@
    orquestador — el humo de B.5 usa el seed e2e del original como
    FIXTURE de prueba, nada más.
 5. Cerrar: PR a `develop`, bitácora de sesión, `ESTADO-ACTUAL` apuntando
-   a PC-F-D.2 (o a B.3 si el orquestador prioriza el cierre de M2) y
-   entrada en el `CHANGELOG`.
+   a PC-F-D.2 y entrada en el `CHANGELOG`.
 
 **Nota de dependencia:** la URL de la base por perfil ya existe (C.3,
-`perfiles.json`); el clúster embebido de B.3 entrará por la misma puerta
-de la guarda de PG del motor cuando aterrice — D.1 no lo espera.
+`perfiles.json`); el clúster embebido de B.3 YA ATERIZÓ y entra por la
+misma puerta de la guarda de PG — D.1 puede consumirlo cuando decida el
+cableado (quién arranca el clúster del territorio y cómo persiste su
+puerto: decisión de D.1, la puerta y el clúster ya existen).
 
 ## Pendientes del orquestador (no bloquean PC-F-D)
 
 | Pendiente | Sección donde se decide | Estado |
 |---|---|---|
 | Semilla inicial: arranque vacío vs carga desde producción (el humo de B.5 usa el seed e2e del original como fixture de prueba — NO prejuzga la decisión) | PC-F-D.2 | Abierto |
+| Cableado del clúster embebido con el arranque de la app (quién llama a `pg-embebido.mjs --arrancar` y cómo persiste el puerto por territorio) | PC-F-D.1 / PC-F-F.1 | Abierto (puerta y clúster ya existen) |
+| Recorte fino de `share/` del PG embebido (~25 MiB de locales) con la medición en frío ya publicada | PC-F-F.1 | Abierto |
 | Firma de código del instalador | PC-F-F.3 | Abierto |
 | Confirmar la cuenta titular del repo (`Reidel-GodOfWar`) como dueña definitiva | PC-F-A.3 | Abierto |
 | Infra Neon del territorio `isla-juventud-db`: la alta ya existe y el endpoint Postgres es alcanzable desde el entorno del agente (sesión 2); la API `api.neon.tech` sigue sin resolver DNS desde ese entorno. Quedan por PC-F-E.2: esquemas y vistas puente equivalentes a producción. La UI de perfiles ya guarda el endpoint Neon por perfil (perfiles.json, solo configuración local del usuario — directriz 2) | PC-F-E.2 | Alta resuelta; esquema pendiente |
 | Conectar el endpoint del proyecto Neon en la app por la UI de perfiles — la credencial la introduce el usuario; jamás al repo | PC-F-C.3 / PC-F-E.2 | Resuelto en su mitad local (C.3) |
-| B.3 (PostgreSQL embebido para Windows): **elección de binarios y medición de tamaño PUBLICADAS** (informe `docs/investigacion/2026-12-27-b3-espique-binarios-pg-embebidos.md` — línea zonky embedded-postgres por Maven Central, 17.12.0, URL + SHA-256; 22,8 MiB de descarga → 100,3 MiB en disco). Falta: el clúster en `%APPDATA%`, arranque/parada sin servicios, la corrida en `windows-latest` con el arranque en frío medido y la integración con la guarda de PG del motor (misma puerta) — el hito M2 no cierra hasta que aterrice; mientras tanto la página «fallo-base» (C.4) es la guía del usuario cuya base no responde | PC-F-B.3 | Espique hecho; sección abierta |
 
 ## Recordatorios de método (AGENTS.md)
 

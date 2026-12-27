@@ -51,14 +51,22 @@ El detalle técnico completo está en los
 
 ## Estado del desarrollo
 
-**Fase PC-F-0 y PC-F-A cerradas; PC-F-B (espique del runtime local) en
-curso con B.1, B.2, B.4 y B.5 cerradas — solo falta B.3 (PostgreSQL
-embebido, sección paralela) para el hito M2 — y fase PC-F-C (cáscara
-Tauri 2) CERRADA con C.1–C.5: el hito M3 queda verificado.** El humo offline end-to-end de
+**Fases PC-F-0, PC-F-A, PC-F-B y PC-F-C CERRADAS: los hitos M0–M3
+verificados — la última en cerrarse fue B.3 (PostgreSQL embebido para
+Windows), con la que M2 quedó completo.** El humo offline end-to-end de
 B.5 demostró la propiedad central del proyecto (ADR-0002): ingresar → panel
 → `/gestion`, `/precons`, `/obra` con la sesión creada, usada y revocada
 contra el runtime local, **con la red cortada de verdad** (14/14
-verificaciones — evidencia en la bitácora de la sesión 5). La cáscara nativa
+verificaciones — evidencia en la bitácora de la sesión 5). **El PostgreSQL
+embebido de Windows ya está materializado y gobernado (B.3)**: la línea
+zonky embedded-postgres 17.12.0 pineada en `scripts/pg.pin.json` (Maven
+Central, URL reproducible + SHA-256) llega a la máquina por el script
+`scripts/pg-embebido.mjs`, que hace el initdb del clúster en `%APPDATA%` y
+lo levanta y lo para con `pg_ctl` — sin servicios ni permisos elevados,
+escuchando solo en `127.0.0.1` con puerto dinámico; **el criterio verificado
+en el runner de Windows de la CI (job `pg-windows`): PG local acepta
+conexiones TCP, con el arranque en frío, el arranque en caliente y el tamaño
+real en disco medidos (bitácora de la sesión 11)**. La cáscara nativa
 está andamiada (`src-tauri/`, C.1: Tauri 2.13.1 con lock sellado, ventana
 1440×900, CSP apretada a `127.0.0.1`, identifier propio, página de arranque
 e iconos de marca) y **la orquestación del runtime ya vive en Rust (C.2)**:

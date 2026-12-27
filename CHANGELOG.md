@@ -8,6 +8,42 @@ refleja en la vista «Novedades» de la app (directriz 5 de AGENTS.md).
 ## [Sin publicar]
 
 ### Agregado
+- **PC-F-B.3 (PostgreSQL embebido para Windows) CERRADA — con ella el hito
+  M2 y la fase PC-F-B quedan completos; el criterio de la sección
+  verificado en el runner de Windows de la CI: PG local acepta conexiones
+  TCP, con la medición de tamaño y de arranque en frío (y en caliente)
+  publicadas:**
+  - **`scripts/pg.pin.json` — el pin del artefacto de PG (ADR-0004 aplicado
+    a los binarios de la base)**: la línea zonky embedded-postgres
+    17.12.0 por Maven Central — URL reproducible + SHA-256 + tamaño exacto
+    — la elección y la medición del espique de la sesión 10 hechas pin. Los
+    binarios JAMÁS viven en el repo (`.gitignore` §«PG embebido» para el
+    destino de desarrollo); la higiene `estructura` valida la forma del pin
+    como valida la de `suite.pin.json`.
+  - **`scripts/pg-embebido.mjs` — el pegamento que materializa el pin y
+    gobierna el clúster (Node pelado, cero dependencias — el canon de la
+    fase B)**: descarga con verificación de SHA-256 y tamaño, desempaque
+    jar→txz→árbol `bin/ lib/ share/` con repliegues de herramientas (tar /
+    7-Zip / unzip), marca `pg-embebido.json` que atestigua el pin
+    materializado e **idempotencia de vendor (la segunda corrida no
+    descarga)**; `--arrancar`/`--parar` hacen el initdb del clúster en
+    `%APPDATA%` (confianza local, UTF8, usuario `suite`) y lo levantan/paran
+    con `pg_ctl` (puerto dinámico, escucha solo `127.0.0.1`, parada
+    `-m fast` con checkpoint) **sin servicios de Windows ni permisos
+    elevados — postgres.exe como proceso ordinario del usuario**; `--prueba`
+    corre el criterio completo con TODAS las mediciones. El arranque imprime
+    `postgresql://suite@127.0.0.1:<puerto>/postgres` — LA MISMA PUERTA de la
+    guarda de PG del motor (C.2): cuando la app integre el clúster, la URL
+    entra por la puerta que hoy usan los perfiles (nada del motor cambia).
+    Protección de dato ajeno: una carpeta de datos con contenido sin la marca
+    del pegamento NO se toca.
+  - **Job `pg-windows` de la CI (windows-latest)**: la prueba de aceptación
+    con las rutas de producto reales (%LOCALAPPDATA% para binarios, %APPDATA%
+    para el clúster) y sin elevación: materialización reproducible +
+    idempotencia + initdb en frío medido + 5/5 conexiones TCP aceptadas (+
+    `pg_isready`) + parada limpia sin huérfanos + arranque en caliente
+    medido + tamaño real en disco — la tabla que la bitácora de la sesión 11
+    copia como evidencia del criterio.
 - **PC-F-C.5 (vista «Novedades») cerrada — con ella el hito M3 y la fase
   PC-F-C quedan verificados; el criterio de la sección verificado: el
   CHANGELOG del repo se muestra dentro de la app:**

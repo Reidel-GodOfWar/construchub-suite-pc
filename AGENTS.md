@@ -78,7 +78,11 @@ construchub-suite-pc/
 │   │                         # y novedades, con guarda de origen local
 │   └── paginas/              # arranque, asistente, territorios, estados de
 │                             # fallo (C.4) y novedades (C.5) — CSP 'self'
-├── scripts/                  # scripts de build/CI (vendor, higiene, empaquetado)
+├── scripts/                  # scripts de build/CI: vendor del pin (B.1),
+│                             # build standalone (B.2), PG embebido — pin en
+│                             # scripts/pg.pin.json + materialización y
+│                             # gobierno del clúster (B.3) —, humos (B.2/B.5)
+│                             # e higiene de la CI
 ├── overlays/                 # pegamento de build sobre el vendor (ADR-0004 §3)
 ├── docs/
 │   ├── README.md             # índice de la documentación

@@ -60,6 +60,21 @@
 #     y sus recursos existen en el árbol de assets, el menú «Novedades…» la
 #     enlaza y el comando IPC novedades_leer está registrado. NINGÚN
 #     requisito de entorno: solo archivos del repo.
+# Desde PC-F-B.3 (cierre de la sección y del hito M2), el PG EMBEBIDO para
+# Windows:
+#   - `pg-windows` (windows-latest): materializa el artefacto pineado en
+#     scripts/pg.pin.json (línea zonky embedded-postgres por Maven Central:
+#     URL reproducible + SHA-256 verificado en la descarga — ADR-0004
+#     aplicado a los binarios de la base, que jamás viven en el repo), hace
+#     el initdb del clúster en %APPDATA% y corre la PRUEBA DE ACEPTACIÓN de
+#     la sección: PG local acepta conexiones TCP (5/5 + pg_isready),
+#     arranque en frío medido (initdb + primera levantada), arranque en
+#     caliente, parada limpia por pg_ctl stop -m fast SIN servicios ni
+#     permisos elevados (postgres.exe como proceso ordinario del usuario,
+#     puerto muerto al cerrar, sin huérfanos) y la medición de tamaño real
+#     en disco — la tabla completa queda en el log del job para la bitácora.
+#     Sin secretos (directriz 2): Maven Central es público y el clúster va
+#     sin credencial (confianza local en 127.0.0.1).
 #
 # El plan maestro agrega jobs por fase: en PC-F-F se suma el empaquetado
 # (release.yml). Cada adición se hace por PR con su sección del plan.
@@ -285,3 +300,31 @@ jobs:
           workspaces: src-tauri
       - name: Compilar el binario de la cáscara (cargo build)
         run: cargo build
+
+  # PC-F-B.3 (criterio de aceptación): el PostgreSQL EMBEBIDO de Windows en
+  # un runner de Windows real — con SUS rutas de producto (%LOCALAPPDATA% para
+  # los binarios, %APPDATA% para el clúster) y SIN permisos elevados (el
+  # usuario del runner escribe ambas carpetas como cualquier usuario de
+  # escritorio escribiría las suyas). La prueba materializa el pin de
+  # scripts/pg.pin.json (descarga de Maven Central + SHA-256 + desempaque),
+  # atestigua la idempotencia, mide initdb en frío + primera levantada +
+  # arranque en caliente + parada limpia, exige 5/5 conexiones TCP aceptadas
+  # (más pg_isready, que sí viene en la línea zonky) y publica el tamaño real
+  # en disco — la medición que el plan exige documentar y la bitácora copia.
+  # El clúster NO es un servicio de Windows jamás: postgres.exe vive lo que
+  # dura la prueba como proceso hijo de pg_ctl, y al parar el puerto muere
+  # sin huérfanos. Sin secretos (directriz 2): Maven Central es público y la
+  # confianza local no lleva credencial alguna.
+  pg-windows:
+    name: pg-windows
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - name: Clonar el repositorio
+        uses: actions/checkout@v7
+      - name: Preparar Node 26 (motor del script de pegamento)
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - name: Prueba de aceptación del PG embebido (criterio PC-F-B.3)
+        run: node scripts/pg-embebido.mjs --prueba
