@@ -103,6 +103,20 @@ mod protocolo_pg;
 // SIDECAR_LISTO y su botón «Entrar a la suite» marca la entrega.
 pub mod semilla;
 
+// PC-F-D.3: SHA-256 (FIPS 180-4) a mano, std puro — el resumen del respaldo
+// del territorio se necesita en los DOS extremos (crear y restaurar) dentro
+// del propio motor; los vectores de NIST fijan la exactitud. PRIVADO: es
+// implementación del respaldo, no superficie.
+mod sha256;
+
+// PC-F-D.3: respaldo y restauración del territorio por COPY del propio
+// protocolo (la línea de binarios pineada de PG no trae pg_dump): volcado a
+// archivo con SHA-256, restauración verificada en transacción con orden
+// topológico de FK. PÚBLICO para la CÁSCARA: la página de respaldo crea,
+// lista y restaura (no es paso de la secuencia de arranque — es acción del
+// usuario sobre el dato de su territorio).
+pub mod respaldo;
+
 // ---------- utilidades de concurrencia ----------------------------------------
 
 /// Tipo de la orden externa de cancelación (la usa la cáscara cuando el

@@ -100,6 +100,18 @@
 # el registro local del usuario (semilla-<base>.json, 0600), jamás en el
 # registro del arranque.
 #
+# Desde PC-F-D.3 (respaldo/restauración por territorio), el job `build`
+# suma la prueba del CRITERIO de la sección (tests/respaldo.rs): CINCO
+# ciclos completos de respaldo → restaurar → contar contra el artefacto
+# real del pin — cada ciclo respalda un territorio recién nacido (su admin
+# de D.2 con contraseña ALEATORIA es el marcador de fidelidad), lo restaura
+# SOBRE el dato del ciclo anterior en una base destino fija (el reemplazo
+# queda probado con dato real, no con base limpia), verifica los CONTEOS
+# tabla por tabla e INICIA SESIÓN con la contraseña del ciclo (el hash
+# respaldado y restaurado sigue autenticando). El volcado viaja por COPY
+# del propio protocolo del motor (la línea de binarios pineada de PG no
+# trae pg_dump) con SHA-256 (FIPS 180-4, vectores de NIST en la unitaria).
+#
 # El plan maestro agrega jobs por fase: en PC-F-F se suma el empaquetado
 # (release.yml). Cada adición se hace por PR con su sección del plan.
 #
@@ -260,6 +272,17 @@ jobs:
       # vive solo en el registro local del usuario (directriz 2).
       - name: Semilla inicial — arranque vacío, admin sembrado e ingreso verificado con conteos (criterio PC-F-D.2)
         run: cargo test -p construchub-orquestacion --test semilla -- --nocapture --test-threads=1
+        working-directory: src-tauri
+      # PC-F-D.3 (criterio de aceptación): respaldo → restaurar → contar,
+      # 5/5 ciclos completos. Cada ciclo respalda un territorio recién
+      # nacido (admin de D.2 con contraseña aleatoria como marcador de
+      # fidelidad), lo restaura SOBRE el dato del ciclo anterior (reemplazo
+      # probado con dato real), verifica los conteos tabla por tabla e
+      # inicia sesión con la contraseña del ciclo (el hash restaurado sigue
+      # autenticando). El volcado es COPY del propio protocolo del motor
+      # con SHA-256 — pg_dump no existe en la línea pineada de PG.
+      - name: Respaldo y restauración — respaldo → restaurar → contar, 5/5 ciclos (criterio PC-F-D.3)
+        run: cargo test -p construchub-orquestacion --test respaldo -- --nocapture --test-threads=1
         working-directory: src-tauri
 
   # PC-F-C.1 (criterio de aceptación): la cáscara Rust pasa el formato y los

@@ -191,6 +191,9 @@ function validarEstructura() {
     'src-tauri/paginas/credenciales/index.html',
     'src-tauri/paginas/credenciales/credenciales.css',
     'src-tauri/paginas/credenciales/credenciales.js',
+    'src-tauri/paginas/respaldo/index.html',
+    'src-tauri/paginas/respaldo/respaldo.css',
+    'src-tauri/paginas/respaldo/respaldo.js',
     'src-tauri/paginas/fallo-arranque/index.html',
     'src-tauri/paginas/fallo-base/index.html',
     'src-tauri/paginas/fallo-perfiles/index.html',
@@ -204,7 +207,8 @@ function validarEstructura() {
 
   // Motor de orquestación (PC-F-C.2): crate puro (std, sin la cáscara) con
   // la secuencia PG → base del territorio → migraciones → semilla →
-  // sidecar → SIDECAR_LISTO y SUS pruebas de aceptación — la higiene las
+  // sidecar → SIDECAR_LISTO (y el respaldo del territorio como acción del
+  // usuario, PC-F-D.3) y SUS pruebas de aceptación — la higiene las
   // vigila igual que el resto de la cáscara: un fixture movido rompe la
   // prueba de contrato, mejor verlo aquí. Desde PC-F-D.1 el módulo
   // `migraciones` (crear la base del territorio si falta + migraciones solo
@@ -220,6 +224,8 @@ function validarEstructura() {
     'src-tauri/orquestacion/src/migraciones.rs',
     'src-tauri/orquestacion/src/protocolo_pg.rs',
     'src-tauri/orquestacion/src/semilla.rs',
+    'src-tauri/orquestacion/src/sha256.rs',
+    'src-tauri/orquestacion/src/respaldo.rs',
     'src-tauri/orquestacion/tests/contrato-sidecar.rs',
     'src-tauri/orquestacion/tests/ciclo-vida.rs',
     'src-tauri/orquestacion/tests/perfiles.rs',
@@ -228,6 +234,7 @@ function validarEstructura() {
     'src-tauri/orquestacion/tests/novedades.rs',
     'src-tauri/orquestacion/tests/migraciones.rs',
     'src-tauri/orquestacion/tests/semilla.rs',
+    'src-tauri/orquestacion/tests/respaldo.rs',
     'src-tauri/orquestacion/tests/comun/mod.rs',
     'src-tauri/orquestacion/tests/auxiliares/sidecar-falso.mjs',
     'src-tauri/orquestacion/tests/auxiliares/artefacto-falso/MANIFEST.json',

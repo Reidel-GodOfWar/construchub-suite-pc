@@ -10,16 +10,22 @@
 //                        consulta a _prisma_migrations (la verdad única).
 //   - semilla.rs       — COUNT de usuarios y los INSERT del usuario inicial
 //                        (PC-F-D.2) en transacción.
+//   - respaldo.rs      — el volcado y la restauración del territorio
+//                        (PC-F-D.3) por COPY … TO/FROM STDOUT en formato
+//                        texto (una fila por línea, escapes de PG).
 //
 // POR QUÉ un cliente a mano y no un driver: la creación de la base y la
 // siembra exigen hablar con el servidor ANTES de que exista base migrada
 // alguna sobre la que correr prisma, y la línea de binarios portables pineada
-// en B.3 (zonky, Maven Central) NO trae `createdb` ni `psql` (verificado en
-// el espique de esa sección). El protocolo necesario cabe en tres mensajes
-// — arranque (trust o contraseña en claro), consulta simple (Query/
-// ErrorResponse/DataRow/CommandComplete/ReadyForQuery) y terminación — la
-// misma decisión del mini-JSON de perfiles: cero dependencias, probado aquí,
-// corre en cualquier entorno con Rust pelado.
+// en B.3 (zonky, Maven Central) NO trae `createdb`, `psql` NI `pg_dump`
+// (verificado en el espique de esa sección — y sin pg_dump no hay volcado
+// nativo que tomar: el respaldo de D.3 también vive AQUÍ). El protocolo
+// necesario cabe en cinco mensajes — arranque (trust o contraseña en claro),
+// consulta simple (Query/ErrorResponse/DataRow/CommandComplete/
+// ReadyForQuery), COPY de salida (CopyOutResponse/CopyData), COPY de entrada
+// (CopyInResponse/CopyData/CopyDone) y terminación — la misma decisión del
+// mini-JSON de perfiles: cero dependencias, probado aquí, corre en cualquier
+// entorno con Rust pelado.
 //
 // QUÉ NO HACE: consultas preparadas, NOTIFY, pipeline ni autenticaciones
 // md5/SCRAM — el modelo del escritorio es confianza local (ADR-0002: la
@@ -46,6 +52,14 @@ pub(crate) const TOPE_CLIENTE: Duration = Duration::from_secs(10);
  *  no es un PostgreSQL con quien hablar — se corta con diagnóstico y no con
  *  un pánico de resta bajo cero. */
 pub(crate) const TOPE_MENSAJE: usize = 1 << 20;
+
+/** Tope de TAMANO de un mensaje en modo COPY (64 MiB — PC-F-D.3): el
+ *  servidor empaca las filas del volcado en mensajes CopyData que pueden
+ *  traer MUCHAS filas juntas; un renglón con un JSON grande o una
+ *  descripción larga del PRECONS también puede pasar del MiB de las
+ *  consultas chicas. El tope sigue siendo un guardián (un servidor que
+ *  diga GB no es PG), pero holgado para el dato real de un territorio. */
+const TOPE_MENSAJE_COPIA: usize = 64 << 20;
 
 // ---------- DSN de la base del perfil -------------------------------------------
 
@@ -355,6 +369,12 @@ impl ClientePg {
 
     /// Lee un mensaje completo (tipo + largo + carga) del servidor.
     fn leer(&mut self) -> Result<(u8, Vec<u8>), String> {
+        self.leer_hasta(TOPE_MENSAJE)
+    }
+
+    /// Lee un mensaje con un tope propio (COPY lee mensajes hasta 64 MiB —
+    /// PC-F-D.3): misma forma de `leer`, guardián distinto.
+    fn leer_hasta(&mut self, tope: usize) -> Result<(u8, Vec<u8>), String> {
         let mut cabecera = [0u8; 5];
         self.flujo
             .read_exact(&mut cabecera)
@@ -367,8 +387,8 @@ impl ClientePg {
         ) as usize;
         // El largo cuenta sus propios 4 bytes (protocolo 3.0, §Overview) y
         // JAMÁS baja de ellos ni se desborda: un servidor que diga otra cosa
-        // no es un PostgreSQL con quien hablar (TOPE_MENSAJE decide).
-        if !(4..=TOPE_MENSAJE).contains(&largo) {
+        // no es un PostgreSQL con quien hablar (el tope decide).
+        if !(4..=tope).contains(&largo) {
             return Err(format!(
                 "mensaje del servidor con largo imposible: {largo} bytes"
             ));
@@ -455,6 +475,154 @@ impl ClientePg {
         let mut cuerpo = sql.as_bytes().to_vec();
         cuerpo.push(0);
         Self::enviar(&mut self.flujo, b'Q', &cuerpo)
+    }
+
+    /// El número de filas del «COPY n» de un CommandComplete (None si el
+    /// texto no trae número — un servidor fuera de contrato).
+    fn filas_de_command_complete(carga: &[u8]) -> Option<u64> {
+        // OJO DE PROTOCOLO: el tag llega como cadena C — CON su byte nulo
+        // final («COPY 0\0»). El \0 no es espacio: sin quitarlo, el número
+        // («0\0») no parsea y el COPY parecería no tener CommandComplete
+        // (lección cobrada por la primera corrida de la prueba de PC-F-D.3).
+        let texto = std::str::from_utf8(carga).ok()?.trim_end_matches('\0');
+        // La forma del tag: «COPY 42» (la palabra y el número).
+        texto.split_whitespace().nth(1)?.trim().parse().ok()
+    }
+
+    /// COPY … TO STDOUT (PC-F-D.3, el volcado del respaldo): envía la
+    /// consulta y escribe los bytes de TODOS los mensajes CopyData en
+    /// `salida` (un flujo continuo: el servidor puede empacar varias filas
+    /// por mensaje — se tratan como BYTES, no como filas). Devuelve las
+    /// filas que el CommandComplete reporta («COPY n») — la voz del
+    /// servidor, para cruzar contra lo que el cliente contó.
+    ///
+    /// El formato del volcado lo decide QUIEN LLAMA (el SQL del COPY trae
+    /// sus opciones): el respaldo usa FORMAT text — una fila por línea con
+    /// los escapes de PG, que JAMÁS contiene un salto de línea crudo.
+    pub(crate) fn copiar_a(&mut self, sql: &str, mut salida: impl Write) -> Result<u64, ErrorPg> {
+        let e = |detalle: String| ErrorPg {
+            codigo: "-1".into(),
+            mensaje: detalle,
+        };
+        self.enviar_consulta(sql).map_err(e)?;
+        let mut filas = None;
+        loop {
+            let (tipo, carga) = self.leer_hasta(TOPE_MENSAJE_COPIA).map_err(e)?;
+            match tipo {
+                // CopyOutResponse ('H'): el formato de columnas — el respaldo
+                // pide texto plano, nada que decidir aquí.
+                b'H' => {}
+                // CopyData ('d'): bytes del volcado al flujo de salida.
+                b'd' => {
+                    salida
+                        .write_all(&carga)
+                        .map_err(|fallo| e(format!("no se pudo escribir el volcado: {fallo}")))?;
+                }
+                // CopyDone ('c') del servidor, avisos y estado: nada que hacer.
+                b'c' | b'S' | b'K' | b'N' => {}
+                // CommandComplete ('C'): «COPY n» — las filas reportadas.
+                b'C' => filas = Self::filas_de_command_complete(&carga),
+                b'Z' => {
+                    return filas
+                        .ok_or_else(|| e("el COPY terminó sin su CommandComplete «COPY n»".into()))
+                }
+                b'E' => {
+                    let error = analizar_error_pg(&carga).map_err(e)?;
+                    // La lección de D.1: drenar hasta ReadyForQuery ANTES de
+                    // devolver el error — la conexión queda en reposo.
+                    loop {
+                        let (tipo, _) = self.leer().map_err(e)?;
+                        if tipo == b'Z' {
+                            break;
+                        }
+                    }
+                    return Err(error);
+                }
+                otro => {
+                    return Err(e(format!(
+                        "mensaje inesperado en el COPY de salida: tipo «{}»",
+                        otro as char
+                    )))
+                }
+            }
+        }
+    }
+
+    /// COPY … FROM STDIN (PC-F-D.3, la restauración del respaldo): envía la
+    /// consulta, espera el CopyInResponse ('G') y entonces escribe cada
+    /// fila como un mensaje CopyData propio (una fila por mensaje, con su
+    /// salto de línea final — el servidor acepta cualquier empaquetado),
+    /// cierra con CopyDone ('c') y devuelve las filas del CommandComplete
+    /// («COPY n»). La voz del servidor contra el conteo del archivo.
+    pub(crate) fn copiar_desde(&mut self, sql: &str, filas: &[String]) -> Result<u64, ErrorPg> {
+        let e = |detalle: String| ErrorPg {
+            codigo: "-1".into(),
+            mensaje: detalle,
+        };
+        self.enviar_consulta(sql).map_err(e)?;
+        // El saludo del servidor: CopyInResponse ('G') o el error de sintaxis.
+        loop {
+            let (tipo, carga) = self.leer().map_err(e)?;
+            match tipo {
+                b'G' => break,           // listo para recibir el dato
+                b'S' | b'K' | b'N' => {} // antes del saludo: se ignoran
+                b'E' => {
+                    let error = analizar_error_pg(&carga).map_err(e)?;
+                    loop {
+                        let (tipo, _) = self.leer().map_err(e)?;
+                        if tipo == b'Z' {
+                            break;
+                        }
+                    }
+                    return Err(error);
+                }
+                otro => {
+                    return Err(e(format!(
+                        "mensaje inesperado esperando el COPY de entrada: tipo «{}»",
+                        otro as char
+                    )))
+                }
+            }
+        }
+        // El cuerpo: cada fila un CopyData con su '\n' final (el analizador
+        // de COPY del servidor trabaja por líneas). Tras la última, CopyDone.
+        for fila in filas {
+            let mut cuerpo = fila.as_bytes().to_vec();
+            cuerpo.push(b'\n');
+            Self::enviar(&mut self.flujo, b'd', &cuerpo).map_err(e)?;
+        }
+        Self::enviar(&mut self.flujo, b'c', &[]).map_err(e)?;
+        // El veredicto: CommandComplete con «COPY n» (o el ErrorResponse de
+        // un dato que viola la tabla — drenar hasta Z, la lección de siempre).
+        let mut insertadas = None;
+        loop {
+            let (tipo, carga) = self.leer_hasta(TOPE_MENSAJE_COPIA).map_err(e)?;
+            match tipo {
+                b'C' => insertadas = Self::filas_de_command_complete(&carga),
+                b'S' | b'K' | b'N' => {}
+                b'Z' => {
+                    return insertadas.ok_or_else(|| {
+                        e("el COPY de entrada terminó sin su CommandComplete «COPY n»".into())
+                    })
+                }
+                b'E' => {
+                    let error = analizar_error_pg(&carga).map_err(e)?;
+                    loop {
+                        let (tipo, _) = self.leer().map_err(e)?;
+                        if tipo == b'Z' {
+                            break;
+                        }
+                    }
+                    return Err(error);
+                }
+                otro => {
+                    return Err(e(format!(
+                        "mensaje inesperado tras el COPY de entrada: tipo «{}»",
+                        otro as char
+                    )))
+                }
+            }
+        }
     }
 
     /// Terminación cortés (Terminate): el servidor cierra la conexión sin

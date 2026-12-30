@@ -1,0 +1,70 @@
+<!doctype html>
+<!--
+  QUÉ: página local de RESPALDO de la cáscara — el dato del territorio activo
+  volcado a archivos con SHA-256 y su restauración verificada (PC-F-D.3, el
+  patrón F-0.3 del original aplicado a la base local del perfil).
+  POR QUÉ: el dato del territorio vive en la base local del usuario — el
+  respaldo es su seguro: un archivo con resumen criptográfico que se puede
+  copiar a donde quiera (junto a perfiles.json, en su carpeta de
+  configuración) y restaurar cuando haga falta. Todo local: la página no
+  toca internet, la suite no se toca (ADR-0004) — el pegamento vive aquí.
+  CONVENCIÓN: sin un solo atributo de estilo ni script inline — la CSP de
+  tauri.conf.json solo permite assets locales ('self'); todo lo visual vive
+  en respaldo.css y la lógica en respaldo.js. Español de Cuba en todo lo
+  visible.
+-->
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ConstrucHub Suite PC — Respaldo del territorio</title>
+  <link rel="stylesheet" href="respaldo.css" />
+  <link rel="icon" type="image/svg+xml" href="../arranque/logo.svg" />
+</head>
+<body>
+  <main class="respaldo">
+    <h1 class="respaldo-titulo">Respaldo del territorio</h1>
+    <p class="respaldo-sub">
+      El respaldo vuelca el dato del <strong>territorio activo</strong> a un
+      archivo con resumen SHA-256 — su seguro contra una base perdida o
+      dañada. Los archivos viven en la carpeta <code>respaldos/</code> de la
+      configuración de su usuario: cópielos a donde quiera, son suyos.
+    </p>
+
+    <!-- El estado actual del dato (respaldo_contar): lo trae respaldo.js. -->
+    <section class="respaldo-estado" id="estado">
+      <h2 class="respaldo-encabezado">Dato actual</h2>
+      <p class="respaldo-dato" id="estado-dato">Contando las tablas…</p>
+    </section>
+
+    <!-- Crear respaldo: un botón, el resultado con su SHA. -->
+    <section class="respaldo-crear">
+      <button class="respaldo-boton" type="button" id="crear">Crear respaldo</button>
+      <p class="respaldo-resultado" id="resultado" hidden></p>
+    </section>
+
+    <!-- La lista de respaldos: la más nueva primero, con su restauración. -->
+    <section class="respaldo-lista">
+      <h2 class="respaldo-encabezado">Respaldos guardados</h2>
+      <p class="respaldo-vacio" id="vacio" hidden>
+        Todavía no hay respaldos de este equipo.
+      </p>
+      <ul class="respaldo-archivos" id="archivos"></ul>
+      <p class="respaldo-nota">
+        La restauración <strong>reemplaza</strong> el dato actual del
+        territorio con el del archivo elegido (todo en una transacción: o
+        entra entero o no entra nada). Tras restaurar, las credenciales
+        vigentes son las del <strong>momento del respaldo</strong>.
+      </p>
+    </section>
+
+    <p class="respaldo-error" id="error" hidden></p>
+
+    <footer class="respaldo-pie">
+      <span>100 % offline · datos locales</span>
+      <span>PC-F-D.3 · respaldo con SHA-256</span>
+    </footer>
+  </main>
+  <script src="respaldo.js" defer></script>
+</body>
+</html>

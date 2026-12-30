@@ -8,6 +8,62 @@ refleja en la vista «Novedades» de la app (directriz 5 de AGENTS.md).
 ## [Sin publicar]
 
 ### Agregado
+- **PC-F-D.3 (respaldo/restauración por territorio) CERRADA — el criterio
+  de la sección verificado: respaldo → restaurar → contar, 5/5 ciclos
+  exitosos en pruebas (el patrón F-0.3 del original aplicado a la base
+  local del perfil):**
+  - `src-tauri/orquestacion/src/respaldo.rs` — **el volcado del dato del
+    territorio a UN archivo con SHA-256 y su restauración verificada**:
+    `respaldar` vuelca TODAS las tablas de datos (las BASE TABLE del
+    territorio, sin `_prisma_migrations` — el esquema lo recrea D.1 con
+    las migraciones del pin) por `COPY … TO STDOUT` en formato texto (el
+    volcado canónico de PG: el MISMO servidor serializa y deserializa —
+    tipos, NULL como \N, escapes) con conteo cruzado de cada tabla (las
+    líneas del cliente contra el «COPY n» del servidor), archivo atómico
+    con permiso de usuario (0600: el dato trae correos y hashes) y SHA-256
+    al pie; `restaurar` verifica el SHA del archivo ANTES de tocar la base
+    y en UNA TRANSACCIÓN hace TRUNCATE del conjunto + COPY de cada tabla
+    en ORDEN TOPOLÓGICO de sus FK (la referenciada antes que la que la
+    referencia — computado del propio catálogo de PG por Kahn, con rechazo
+    explícito de ciclos) + setval de las secuencias (el pin no trae
+    ninguna — verificado; la pieza viaja lista) — o entra el respaldo
+    entero o no entra nada. `verificar`/`listar`/`contar_filas` completan
+    la superficie: la página y la prueba de aceptación usan las MISMAS
+    puertas.
+  - `src-tauri/orquestacion/src/sha256.rs` — **SHA-256 a mano (FIPS
+    180-4), std puro**: el resumen se necesita en los DOS extremos (crear
+    y restaurar) dentro del propio paso del motor; los vectores de NIST
+    fijan que la implementación es exacta (vacío, «abc», el vector de dos
+    bloques y el borde de 64 bytes exactos).
+  - `src-tauri/orquestacion/src/protocolo_pg.rs` — **el cliente del
+    protocolo gana el modo COPY** (`copiar_a`/`copiar_desde`: CopyOut/
+    CopyInResponse, CopyData por fila, CopyDone, el «COPY n» del
+    CommandComplete con su NUL terminador — lección cobrada por la primera
+    corrida de la prueba) y un tope de mensaje propio para el volcado
+    (64 MiB). La línea de binarios pineada de PG NO trae `pg_dump`
+    (verificado en el espique de B.3): el respaldo vive AQUÍ o no existe.
+  - `src-tauri/orquestacion/tests/respaldo.rs` — **EL CRITERIO,
+    ejecutable**: CINCO ciclos completos, cada uno con un territorio
+    recién nacido cuya contraseña aleatoria de D.2 es el marcador de
+    fidelidad — respaldo (52 tablas, SHA-256) → restauración SOBRE el
+    dato del ciclo anterior en una base destino fija (el REEMPLAZO queda
+    probado con dato real, no con base limpia) → conteos IDÉNTICOS tabla
+    por tabla → e INICIO DE SESIÓN con la contraseña del ciclo (200: el
+    hash respaldado y restaurado sigue autenticando contra la suite real
+    del pin). Los cinco archivos del disco verifican su SHA.
+  - `src-tauri/paginas/respaldo/` + comandos IPC — **la página del
+    respaldo** (menú «Respaldo…»): el estado actual del dato (conteo por
+    tabla), la creación de respaldos con su SHA recortado y la lista de
+    archivos con restauración de DOS clics (la confirmación vive en el
+    propio botón, sin diálogos del navegador); los archivos corruptos se
+    pintan con su error y NO se restauran. Tras restaurar, las
+    credenciales vigentes son las del momento del respaldo — el comando
+    marca la semilla local como mostrada para no enseñar contraseñas
+    muertas.
+  - CI: el job `build` suma el paso del criterio (`--test respaldo`); la
+    higiene suma los canónicos nuevos (respaldo.rs, sha256.rs, su prueba
+    y la página).
+
 - **PC-F-D.2 (semilla inicial del territorio) CERRADA — la decisión era del
   orquestador y quedó tomada: ARRANQUE VACÍO (opción a). La base de cada
   territorio nace con las migraciones del original y SIN dato de producción
