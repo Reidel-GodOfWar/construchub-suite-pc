@@ -62,6 +62,14 @@ SO) · `--puerto <n>` (default: dinámico libre) · `--intervalo-salud <ms>` ·
   de entrada — seleccionaría el adaptador HTTP serverless del original y el
   escritorio perdería la propiedad de funcionar sin red. La sincronización
   con Neon llega por su propio camino (PC-F-E).
+- **Almacén local de adjuntos (PC-F-D.4):** el entorno del hijo suma
+  `CONSTRUHUB_ADJUNTOS_DIR = <config>/adjuntos/<territorio>` (el territorio
+  sale de la MISMA URL de la base — el aislamiento de ADR-0003 aplicado a
+  los archivos). Esa variable activa el overlay «adjuntos-locales» del
+  artefacto: todo adjunto (fotos de obra y anexos de expedientes) vive en
+  disco local y lo sirve el propio runtime. Sin ella (URL sin base
+  legible), el artefacto corre en el modo del pin (Cloudinary) — la
+  decisión es del runtime, no del servidor.
 - **Directriz 2 (AGENTS.md):** los secretos de sesión se generan con
   `crypto.randomBytes(48)` al primer arranque y viven en
   `<config>/secretos.json` con permisos de solo-lectura del usuario — jamás

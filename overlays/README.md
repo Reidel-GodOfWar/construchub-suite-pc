@@ -28,6 +28,7 @@ que corre el escritorio es, por construcción, exactamente esta carpeta.
 | Overlay | Sección que lo aplica | Estado |
 |---|---|---|
 | [`plataforma-standalone/`](plataforma-standalone/) | PC-F-B.2 | **Activo** — `scripts/build.mjs` lo aplica sobre el vendor en cada build (`aplicar.mjs`) y lo revierte al terminar |
+| [`adjuntos-locales/`](adjuntos-locales/) | PC-F-D.4 | **Activo** — el almacenamiento de adjuntos del escritorio: despachador local/remoto (`cloudinary.ts` → `cloudinary-remoto.ts` + `almacen-local.ts`), el extremo local de subida/servicio (`gestion/api/adjuntos/archivo`) y la librería del cliente con sondeo de modo. Activo SOLO con `CONSTRUHUB_ADJUNTOS_DIR` (la fija el sidecar por territorio); sin la variable, el comportamiento es el del pin |
 
 ## Cómo se usa esta carpeta
 

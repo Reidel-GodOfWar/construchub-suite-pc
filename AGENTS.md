@@ -64,9 +64,11 @@ construchub-suite-pc/
 ├── suite.pin.json            # SHA del monorepo original que consume esta versión
 ├── sidecar/                  # runtime Node del escritorio (PC-F-B.4): arranca el
 │                             # artefacto standalone con base local, secretos de
-│                             # sesión del usuario y guarda de salud (API + CLI);
-│                             # `semilla.mjs` (D.2) genera las credenciales del
-│                             # administrador inicial (arranque vacío)
+│                             # sesión del usuario, guarda de salud (API + CLI)
+│                             # y almacén local de adjuntos por territorio
+│                             # (D.4: CONSTRUHUB_ADJUNTOS_DIR); `semilla.mjs`
+│                             # (D.2) genera las credenciales del administrador
+│                             # inicial (arranque vacío)
 ├── src-tauri/                # cáscara Tauri 2 (andamio de PC-F-C.1)
 │   ├── orquestacion/         # motor del runtime (PC-F-C.2): crate std puro con
 │   │                         # la secuencia PG → base del territorio →
@@ -97,7 +99,11 @@ construchub-suite-pc/
 │                             # scripts/pg.pin.json + materialización y
 │                             # gobierno del clúster (B.3) —, humos (B.2/B.5)
 │                             # e higiene de la CI
-├── overlays/                 # pegamento de build sobre el vendor (ADR-0004 §3)
+├── overlays/                 # pegamento de build sobre el vendor (ADR-0004 §3):
+│                             # `plataforma-standalone` (B.2: salida standalone)
+│                             # y `adjuntos-locales` (D.4: el almacén local de
+│                             # adjuntos del escritorio — despachador local/nube,
+│                             # extremo de subida/servicio y sondeo del cliente)
 ├── docs/
 │   ├── README.md             # índice de la documentación
 │   ├── investigacion/        # informes de análisis (mapeo del original, espikes)
