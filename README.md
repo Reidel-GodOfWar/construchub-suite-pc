@@ -141,8 +141,21 @@ pin: login de gestión → alta de obra → foto con la red fuera del juego,
 el adjunto sube al almacén local, sirve byte a byte y queda en la
 carpeta del territorio; el flujo directo del cliente (anexos del
 expediente) tiene su extremo local con la forma de respuesta de
-Cloudinary (bitácora de la sesión 15)**. Sigue PC-F-E.1 (diseño fino de
-sincronización territorial) según el
+Cloudinary (bitácora de la sesión 15)**. **La sincronización territorial ya
+tiene su diseño aprobado (E.1, sesión 16):** el motor de sync vivirá en la
+orquestación Rust con los contratos de `@suite/sync` espejados
+([ADR-0005](docs/adr/ADR-0005-motor-sync-territorial.md)), en topología
+dual-primaria por territorio (la base local del perfil ↔ el Neon del
+territorio, ambos aceptando escrituras, con resolución LWW y archivo de
+conflictos donde el perdedor jamás se descarta en silencio) — por módulo:
+precons por diff-pull; controlobra con cero piezas nuevas (el esquema del
+pin ya trae `rev`/`deleted`/`sync_log`); gestión — la pieza nueva — por
+diferencial capturado por trigger (esquema `sync` como pegamento en la
+base local) con LWW por (marca, equipo); y los adjuntos con réplica en
+segundo plano a Cloudinary (la decisión diferida de D.4, cerrada) — el
+documento:
+[diseno-sync-territorial.md](docs/planificacion/diseno-sync-territorial.md).
+Sigue PC-F-E.2 (infra Neon del territorio) según el
 [Plan Maestro](docs/planificacion/Plan-Maestro.md). El puntero vivo de
 «dónde continuar» está en
 [`docs/bitacora/ESTADO-ACTUAL.md`](docs/bitacora/ESTADO-ACTUAL.md).

@@ -8,6 +8,45 @@ refleja en la vista «Novedades» de la app (directriz 5 de AGENTS.md).
 ## [Sin publicar]
 
 ### Agregado
+- **PC-F-E.1 (diseño fino de sincronización por módulo) CERRADA — el
+  criterio de la sección cumplido: el diseño quedó APROBADO por el
+  orquestador (las tres decisiones de fondo resueltas con sus
+  recomendaciones) antes de escribir el motor (que es PC-F-E.3). Sección de
+  DISEÑO: cero código nuevo, cero cambios al pin:**
+  - `docs/adr/ADR-0005-motor-sync-territorial.md` — **la decisión de
+    fondo**: motor de sync en el crate de orquestación (Rust) con los
+    CONTRATOS de `@suite/sync` espejados 1:1 (los adaptadores del paquete
+    del pin son navegador-shaped — Dexie/fetch — y para un sync
+    servidor-a-servidor habría que escribirlos nuevos igual); topología
+    dual-primaria por territorio con resolución LWW y archivo de
+    conflictos; gestión por diferencial capturado por trigger; adjuntos
+    por réplica en segundo plano. Con la excepción consciente a «std
+    puro» registrada: **`rustls`** como ÚNICA dependencia nueva del crate
+    (TLS exigido por Neon; TLS no se escribe a mano — la frontera con el
+    SHA-256 a mano de D.3, que sí es un algoritmo congelado).
+  - `docs/planificacion/diseno-sync-territorial.md` — **el diseño fino por
+    módulo** (12 secciones): la topología de dos réplicas por territorio
+    con las DOS capas de sync separadas (la cliente↔servidor local del
+    pin NO se toca; el motor añade solo el tramo PG local ↔ Neon); el
+    conjunto de sincronización con el porqué de cada exclusión; **precons**
+    por diff-pull con sus cinco estados (sin conflictos por construcción);
+    **controlobra con CERO piezas nuevas** (hallazgo del diseño: el
+    esquema del pin ya trae `rev`/`deleted`/`sync_log` — marca de agua +
+    LWW por `rev`, idempotencia sin `op_id`); **gestión — la pieza
+    nueva** — con el esquema `sync` completo en SQL (outbox con fila
+    completa, tombstones, conflictos con ambas filas, corridas), los
+    triggers de captura, la fusión LWW por (marca, equipo) con desempate
+    determinista y el sesgo de reloj tratado honesto (marcas futuras
+    visibles + el archivo de conflictos como red de seguridad);
+    **adjuntos** con la cola de réplica y la reescritura de URL
+    idempotente por `public_id` (cierra la decisión diferida de D.4); la
+    semántica transversal (ventanas de corte, trazas auditable, orden FK
+    por el Kahn de D.3, seguridad del perfil); la tabla de trazabilidad
+    con `@suite/sync` pieza por pieza; qué construye E.2/E.3/E.4/E.5; y el
+    diseño de la prueba del criterio E.3 (dos clústeres efímeros, ida y
+    vuelta, red intermitente, conflicto LWW real, tombstones).
+
+
 - **PC-F-D.4 (adaptador local de adjuntos) CERRADA — el criterio de la
   sección verificado: con red cortada, el alta de obra con foto funciona
   y el adjunto queda local (flujo real contra la suite del pin: login de
