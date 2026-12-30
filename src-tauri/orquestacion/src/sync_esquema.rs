@@ -35,7 +35,7 @@
 //   - std puro: nada nuevo en el grafo de Rust de la orquestación.
 // =============================================================================
 
-use crate::protocolo_pg::{analizar_dsn, entrecomillar_literal, ClientePg};
+use crate::protocolo_pg::{analizar_dsn, analizar_dsn_remoto, entrecomillar_literal, ClientePg};
 
 /// El esquema completo, embebido al binario (fuente única con el bootstrap
 /// de Neon, que lee el archivo del repo).
@@ -86,6 +86,34 @@ pub fn instalar(pg_url: &str, equipo_id: &str) -> Result<InstaladoSync, String> 
     // a neon.tech — el extremo Neon se prepara por su propio bootstrap).
     let dsn = analizar_dsn(pg_url)?;
     let mut cliente = ClientePg::conectar(&dsn, &dsn.base)?;
+
+    // Camino rápido (el arranque llama en CADA inicio): si la base ya trae
+    // el conjunto completo Y su identidad, el DDL no se toca — dos consultas
+    // en vez de ~400 líneas de CREATE OR REPLACE y 35 disparadores.
+    {
+        let disparadores = contar(
+            &mut cliente,
+            "SELECT count(*) FROM pg_trigger \
+             WHERE tgname = 'sync_captura' AND NOT tgisinternal",
+        )?;
+        let identidad = cliente
+            .consultar("SELECT valor FROM sync.estado WHERE clave = 'equipo_id'")
+            .ok()
+            .and_then(|r| r.filas.first().cloned())
+            .and_then(|fila| fila.first().cloned().flatten())
+            .is_some_and(|valor| !valor.trim().is_empty());
+        if disparadores == TABLAS_DEL_CONJUNTO && identidad {
+            let objetos = contar(
+                &mut cliente,
+                "SELECT count(*) FROM pg_tables WHERE schemaname = 'sync'",
+            )?;
+            cliente.terminar();
+            return Ok(InstaladoSync {
+                tablas_capturadas: disparadores,
+                objetos_sync: objetos,
+            });
+        }
+    }
 
     // 1. El esquema completo como UN lote simple: el protocolo simple de PG
     //    ejecuta la serie entera (es lo que psql hace con un .sql) y el SQL
@@ -144,4 +172,16 @@ fn contar(cliente: &mut ClientePg, sql: &str) -> Result<usize, String> {
         .and_then(|valor| valor.as_deref())
         .and_then(|texto| texto.parse::<usize>().ok())
         .ok_or_else(|| format!("la consulta de conteo no devolvió un número ({sql})"))
+}
+
+/// Consulta contra el EXTREMO REMOTO del territorio (la puerta del sync y de
+/// las pruebas operativas: la misma forma que `consultar`, por el DSN SIN
+/// guarda anti-Neon y CON TLS cuando la URL lo pide — PC-F-E.3).
+pub fn consultar_remota(pg_url: &str, sql: &str) -> Result<Vec<FilaConsulta>, String> {
+    let dsn = analizar_dsn_remoto(pg_url)?;
+    let mut cliente = ClientePg::conectar(&dsn, &dsn.base)?;
+    let respuesta = cliente.consultar(sql).map_err(|fallo| fallo.to_string())?;
+    let filas = respuesta.filas;
+    cliente.terminar();
+    Ok(filas)
 }

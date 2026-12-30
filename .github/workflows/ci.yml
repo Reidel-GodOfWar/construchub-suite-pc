@@ -129,6 +129,20 @@
 # del expediente) tiene su extremo local: sondeo de modo + subida con la
 # FORMA de Cloudinary ({secure_url, public_id, bytes}).
 #
+# Desde PC-F-E.3 (el motor de sync), el job `build` suma la prueba del
+# CRITERIO de la sección (tests/sync.rs): ida y vuelta con DOS réplicas
+# (dos clústeres efímeros: A con la suite REAL del pin arriba — el arranque
+# completo de la fase D — y B haciendo de territorio remoto) y RED
+# INTERMITENTE simulada (pg_ctl stop del clúster B a mitad del ciclo): los
+# TRES canales del diseño (gestión con LWW/tombstones/archivo de conflictos,
+# controlobra por marca de agua + guarda por rev, catálogo por diff-pull) y
+# el canal de adjuntos (subida al extremo de prueba con la forma de
+# Cloudinary + reescritura idempotente de URL), con escritura del conflicto
+# real, recuperación del perdedor y traza en sync.corridas. La corrida
+# OPERATIVA contra el Neon real (rustls + SCRAM) es una prueba IGNORADA que
+# exige la credencial por entorno (directriz 2): la ejecuta el agente o el
+# propietario y queda documentada en la bitácora.
+#
 # Desde PC-F-E.2 (infra Neon del territorio), el job `build` suma DOS
 # piezas del criterio («esquema verificado contra el diseño; sin secretos
 # en repo»): la PRUEBA del esquema sync (tests/sync_esquema.rs) contra la
@@ -342,6 +356,14 @@ jobs:
         working-directory: src-tauri
       - name: Bootstrap del territorio — auto-prueba completa (criterio PC-F-E.2)
         run: node scripts/neon-bootstrap.mjs --prueba
+      # PC-F-E.3 (criterio de aceptación): el motor completo contra dos
+      # réplicas reales — la prueba trae SU clúster para cada lado y el
+      # detalle vive en la cabecera de tests/sync.rs. Con red intacta el
+      # flujo demuestra ida y vuelta; el CORTE de red se simula parando el
+      # clúster remoto (pg_ctl) — contra el Neon real eso no se puede.
+      - name: Motor de sync — ida y vuelta con dos réplicas y red intermitente (criterio PC-F-E.3)
+        run: cargo test -p construchub-orquestacion --test sync -- --nocapture --test-threads=1
+        working-directory: src-tauri
 
   # PC-F-C.1 (criterio de aceptación): la cáscara Rust pasa el formato y los
   # lints estrictos — cargo fmt --check + cargo clippy con warnings como

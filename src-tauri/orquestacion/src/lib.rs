@@ -109,6 +109,36 @@ pub mod semilla;
 // implementación del respaldo, no superficie.
 mod sha256;
 
+// PC-F-E.3: SHA-1 (FIPS 180-4) a mano — NO como función de seguridad propia
+// (está roto para colisiones desde 2017) sino porque la API de Cloudinary
+// EXIGE ese algoritmo para firmar las subidas del canal de adjuntos: es su
+// contrato, no una elección. PRIVADO: implementación del canal.
+mod sha1;
+
+// PC-F-E.3: el cliente SCRAM-SHA-256 del protocolo PostgreSQL (RFC 5802/
+// 7677) — Neon autentica por SASL/SCRAM, no en claro. Criptografía a mano
+// solo de la categoría CONGELADA (HMAC/PBKDF2 sobre el sha256 de D.3, con
+// vectores publicados); TLS —la categoría viva— vive en rustls (ADR-0005).
+// PRIVADO: lo consume el handshake del protocolo_pg.
+mod scram;
+
+// PC-F-E.3: el canal TLS de cliente (rustls) compartido por el protocolo PG
+// del territorio remoto y el HTTPS del canal de adjuntos — la decisión de
+// pila de ADR-0005 vive en un solo lugar. PRIVADO: transporte, no superficie.
+mod tls;
+
+// PC-F-E.3: el cliente HTTP mínimo del canal de adjuntos (subida multipart
+// a Cloudinary; el extremo de PRUEBA es un HTTP local — por eso el plano y
+// no solo TLS). PRIVADO: lo consume el motor de sync.
+mod http;
+
+// PC-F-E.3: EL MOTOR de sincronización territorial (ADR-0005): los tres
+// canales del diseño (gestión por outbox/tombstones, controlobra por marca
+// de agua + LWW por rev, catálogo por diff-pull) más el canal de adjuntos,
+// con corridas trazadas en sync.corridas. PÚBLICO: la cáscara lo invocará
+// desde la UI de sync (PC-F-E.4) y la prueba del criterio lo ejercita.
+pub mod sync;
+
 // PC-F-D.3: respaldo y restauración del territorio por COPY del propio
 // protocolo (la línea de binarios pineada de PG no trae pg_dump): volcado a
 // archivo con SHA-256, restauración verificada en transacción con orden
@@ -212,6 +242,15 @@ fn analizar_url_pg(url: &str) -> Result<DireccionPg, String> {
                 .into(),
         );
     }
+    analizar_url_pg_libre(url)
+}
+
+/// La MISMA forma SIN la guarda anti-Neon — la puerta del MOTOR DE SYNC
+/// territorial (PC-F-E.3): el endpoint del territorio Neon es, por diseño
+/// (ADR-0003/0005), el único destino remoto legítimo de este crate, y su
+/// URL (con credenciales) vive en el perfil local del usuario. Sin esta
+/// variante, el motor no podría ni nombrar a su réplica.
+pub(crate) fn analizar_url_pg_libre(url: &str) -> Result<DireccionPg, String> {
     let resto = url
         .strip_prefix("postgresql://")
         .or_else(|| url.strip_prefix("postgres://"))
@@ -341,6 +380,11 @@ pub struct Configuracion {
     /// INSERT en transacción. Producto: true; las pruebas del contrato la
     /// apagan junto a `migraciones` — sin base no hay nada que sembrar).
     pub semilla: bool,
+    /// ¿Instalar el esquema sync territorial tras sembrar? (PC-F-E.3: la
+    /// captura del sync — ADR-0005 — sobre la base del perfil. Producto:
+    /// true; las pruebas del contrato la apagan con las demás — sin base no
+    /// hay nada que observar).
+    pub esquema_sync: bool,
     /// Proceso que hace de sidecar (producto: DelRepositorio).
     pub proceso_sidecar: ProcesoSidecar,
     /// Variables de entorno EXTRA del proceso sidecar (se suman a las
@@ -374,6 +418,7 @@ impl Configuracion {
             guarda_pg: true,
             migraciones: true,
             semilla: true,
+            esquema_sync: true,
             proceso_sidecar: ProcesoSidecar::DelRepositorio,
             entorno_extra: Vec::new(),
             tope_pg: Duration::from_secs(30),
@@ -827,6 +872,35 @@ pub fn arrancar(cfg: &Configuracion, cancelacion: &Cancelacion) -> Result<Maneja
     //     solo en pruebas del contrato, junto a las migraciones).
     if cfg.semilla {
         semilla::preparar(cfg, cancelacion, &registro)?;
+    }
+
+    // 2b. EL ESQUEMA SYNC TERRITORIAL (PC-F-E.2/E.3): la captura de la
+    //     sincronización se instala justo después de sembrar — la base del
+    //     perfil es NUESTRA runtime (ADR-0004: pegamento sobre ella, jamás
+    //     sobre el pin) y el esquema observa las escrituras que vengan. La
+    //     identidad de equipo sale del registro de perfiles (E.1 §1: la que
+    //     desempata el LWW); sin registro (primer uso de las pruebas), una
+    //     propuesta nueva — la base conserva SIEMPRE la primera identidad
+    //     que se le instale (ON CONFLICT DO NOTHING en el instalador).
+    if cfg.esquema_sync {
+        if let Some(directorio) = cfg.config_dir.as_deref() {
+            let equipo = perfiles::cargar(directorio)
+                .map(|registro| registro.equipo)
+                .unwrap_or_default();
+            match sync_esquema::instalar(&cfg.pg_url, &equipo) {
+                Ok(instalado) => {
+                    registro.agregar(format!(
+                        "· orquestación: esquema sync listo ({} tablas del conjunto con captura)",
+                        instalado.tablas_capturadas
+                    ));
+                }
+                Err(detalle) => {
+                    return Err(Fallo::Configuracion(format!(
+                        "la preparación del esquema de sincronización falló: {detalle}"
+                    )))
+                }
+            }
+        }
     }
     if cancelacion.load(Ordering::Relaxed) {
         return Err(Fallo::Cancelado);

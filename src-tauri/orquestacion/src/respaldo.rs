@@ -349,7 +349,7 @@ fn partir_contenido_y_sha(texto: &str) -> Result<(&str, &str), String> {
  *  paso D.1 con las migraciones del pin: es infraestructura, no dato del
  *  usuario) y en orden (esquema, tabla) — el orden determinista que hace
  *  que DOS respaldos de la misma base sean el MISMO archivo byte a byte. */
-fn tablas_de_la_base(cliente: &mut ClientePg) -> Result<Vec<(String, String)>, String> {
+pub(crate) fn tablas_de_la_base(cliente: &mut ClientePg) -> Result<Vec<(String, String)>, String> {
     let respuesta = cliente
         .consultar(
             "SELECT table_schema, table_name FROM information_schema.tables \
@@ -374,7 +374,7 @@ fn tablas_de_la_base(cliente: &mut ClientePg) -> Result<Vec<(String, String)>, S
 
 /** Las FKs de la base: (tabla, tabla_referenciada) por pg_constraint — la
  *  materia prima del orden topológico de la restauración. */
-fn fks_de_la_base(cliente: &mut ClientePg) -> Result<Vec<(TablaId, TablaId)>, String> {
+pub(crate) fn fks_de_la_base(cliente: &mut ClientePg) -> Result<Vec<(TablaId, TablaId)>, String> {
     let respuesta = cliente
         .consultar(
             "SELECT ns.nspname, cl.relname, rns.nspname, rcl.relname \
@@ -412,7 +412,7 @@ fn fks_de_la_base(cliente: &mut ClientePg) -> Result<Vec<(TablaId, TablaId)>, St
  *  si una ventana futura las agregara con dato desordenado, el COPY fallaría
  *  con el diagnóstico del servidor, no en silencio). Un ciclo entre tablas
  *  distintas es un error explícito: no hay orden posible. */
-fn orden_topologico(
+pub(crate) fn orden_topologico(
     tablas: &[(String, String)],
     fks: &[(TablaId, TablaId)],
 ) -> Result<Vec<(String, String)>, String> {
@@ -747,6 +747,14 @@ pub fn restaurar(pg_url: &str, ruta: &Path) -> Result<ResumenRespaldo, String> {
     let resultado = (|| -> Result<(), String> {
         cliente
             .consultar("BEGIN")
+            // PC-F-E.3: la restauración es una escritura del MOTOR (el dato
+            // viene del RESPALDO del propio territorio, no de la suite): la
+            // captura del sync se apaga en ESTA transacción para que lo
+            // restaurado no quede «pendiente de sincronizar» (el outbox del
+            // respaldo se restaura como parte del dato, con sus marcas). En
+            // una base sin esquema sync la variable es solo un GUC huérfano:
+            // ningún disparador la lee y no pasa nada.
+            .and_then(|_| cliente.consultar("SET LOCAL sync.captura = 'off'"))
             .map_err(|e| format!("no se pudo abrir la transacción de restauración: {e}"))?;
         // TRUNCATE del conjunto entero: el orden no importa (es un conjunto),
         // y sin CASCADE — si una tabla ajena al respaldo la referenciara, el

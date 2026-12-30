@@ -5,8 +5,8 @@
 > de la última sesión y la sección indicada del Plan Maestro. Después
 > continúa exactamente donde dice «PRÓXIMA SECCIÓN».
 
-**Última actualización:** 2026-12-31 (sesión 17) · **Bitácora vigente:**
-[`2026-12-31-sesion-17-pc-f-e-2.md`](2026-12-31-sesion-17-pc-f-e-2.md)
+**Última actualización:** 2026-12-31 (sesión 18) · **Bitácora vigente:**
+[`2026-12-31-sesion-18-pc-f-e-3.md`](2026-12-31-sesion-18-pc-f-e-3.md)
 
 ## Dónde estamos
 
@@ -44,7 +44,7 @@
   flujo directo del cliente (anexos del expediente) tiene su extremo
   local con la forma de respuesta de Cloudinary.** La CI reproduce el
   criterio en el job `build` (`--test adjuntos`).
-- **Fase PC-F-E (sincronización territorial): ABIERTA — E.1 y E.2
+- **Fase PC-F-E (sincronización territorial): ABIERTA — E.1, E.2 y E.3
   CERRADAS.** E.1 (sesión 16): el diseño fino por módulo, **aprobado por
   el orquestador** (motor Rust con los contratos de `@suite/sync`
   espejados — ADR-0005; gestión por diferencial capturado por trigger +
@@ -64,38 +64,58 @@
   conservada). El perfil creció a formato v2: identidad de EQUIPO de la
   instalación (desempate LWW) y opciones de adjuntos en la nube
   (`adjuntos_nube` + `cloudinary` — nube apagada por omisión).
+  E.3 (sesión 18): **EL MOTOR DE SYNC EXISTE Y CORRE** — `sync.rs` con los
+  TRES canales del diseño (gestión por outbox/tombstones con LWW por
+  (marca, equipo) y pull por marca de agua de `seq` — el refinamiento
+  multi-réplica: la copia drenada para una PC es la que la tercera aún no
+  vio; controlobra por marca de agua sobre `updated_at` con la guarda por
+  `rev`; catálogo precons por diff-pull) + el canal de adjuntos (subida
+  firmada SHA-1 y reescritura de URL como escritura NORMAL, idempotente:
+  la segunda corrida sube CERO), la corrida trazada en `sync.corridas`
+  (abierta ANTES de tocar el remoto: la red caída ES un resultado), la
+  pila criptográfica a mano para lo congelado (`sha1`, `scram` con
+  vectores NIST/RFC + verificación interopera) y `rustls` como única
+  dependencia externa para lo vivo (TLS), el arranque instala el esquema
+  sync (paso 2b, camino rápido) y la restauración apaga la captura.
+  **Criterio verificado en DOS planos**: la prueba S1–S9 (dos clústeres
+  efímeros: ida/vuelta con la suite REAL arriba, conflicto LWW con el
+  perdedor archivado en ambos lados, tombstones, controlobra, catálogo,
+  adjuntos, y la red intermitente con `pg_ctl stop` — nada queda a medias
+  y el rearme converge) Y la **corrida operativa REAL contra el Neon del
+  territorio** (rustls + SCRAM-SHA-256, ida y vuelta de escrituras con
+  limpieza posterior — la prueba ignorada `neon_real` queda en el repo,
+  credencial por entorno). Regresión 101/101, clippy 0, rustfmt limpio.
 - Repo público con licencia MIT: `Reidel-GodOfWar/construchub-suite-pc`.
 - Pin sin cambios: `995a8e45…` de `suite.pin.json`.
 
-## ▶ PRÓXIMA SECCIÓN: PC-F-E.3 — Motor de sync local↔Neon
+## ▶ PRÓXIMA SECCIÓN: PC-F-E.4 — UI de sincronización
 
 **Qué hay que hacer** (criterio completo en el
 [Plan Maestro §8](../planificacion/Plan-Maestro.md#8-fase-pc-f-e--sincronizacin-territorial-con-neon-m5)
 y el diseño aprobado en
 [`diseno-sync-territorial.md`](../planificacion/diseno-sync-territorial.md)):
 
-1. Crear la rama `fase/pc-f-e-3-motor-sync` desde `develop`.
-2. El motor de la orquestación: `rustls` (la única dependencia nueva,
-   ADR-0005) para el TLS de Neon y la réplica de adjuntos; los TRES
-   canales del diseño (catálogo precons diff-pull, controlobra por marca
-   de agua + LWW por `rev`, gestión por outbox/tombstones del esquema
-   sync de E.2) + el canal de adjuntos (subida firmada + reescritura de
-   URL idempotente); corridas con trazas (`sync.corridas`) y el disparador
-   automático con guarda de red (§9). El instalador del esquema sync
-   entra en la secuencia de arranque (tras migraciones, como D.1 crea y
-   D.2 siembra).
-3. Criterio de aceptación: **prueba de ida y vuelta con dos réplicas y
-   red simulada intermitente** (el diseño de la prueba: §12 — dos
-   clústeres efímeros, escritura por la suite real, conflicto LWW real,
-   tombstones, catálogo, adjuntos con extremo de prueba).
+1. Crear la rama `fase/pc-f-e-4-ui-sync` desde `develop`.
+2. La superficie de usuario del motor de E.3: página local hermana de las
+   de C.4/D.3 (CSP 'self', español de Cuba, misma guarda de origen local
+   en los comandos IPC) con el **estado por territorio** (última corrida
+   de `sync.corridas`: cuándo, resultado, conteos por canal), la **cola
+   visible** (lo pendiente del outbox/tombstones y los adjuntos que
+   esperan réplica) y los **conflictos con decisión asistida**
+   (`sync.conflictos`: ver ambas filas lado a lado y resolver — la
+   reescritura del perdedor gana por ser la más nueva, verificado en S4).
+   Comandos IPC que expongan `sincronizar` (corrida manual con su
+   resumen) + el disparador automático del diseño §9 (espera posterior a
+   SIDECAR_LISTO, mutex por perfil, guarda de red).
+3. Criterio de aceptación (Plan Maestro): **vista de estado + cola +
+   resolución de conflicto en pantalla** — la prueba ejecutable sobre la
+   misma base efímera de las hermanas.
 4. Cerrar: PR a `develop`, bitácora de sesión, `ESTADO-ACTUAL` apuntando
-   a PC-F-E.4 y entrada en el `CHANGELOG`.
+   a PC-F-E.5 y entrada en el `CHANGELOG`.
 
-**Nota de entorno:** la prueba del criterio corre contra DOS clústeres
-efímeros locales (sin Neon real ni credencial); la corrida real contra
-`isla-juventud-db` (ya preparado por E.2) será la evidencia operativa
-complementaria — la credencial se pide al orquestador por sesión
-(directriz 2: jamás en repo ni memoria del agente).
+**Nota de entorno:** todo corre contra clústeres efímeros locales; la
+credencial Neon (si se quiere probar el disparador contra el territorio
+real) se pide al orquestador por sesión — directriz 2.
 
 ## Pendientes del orquestador (no bloquean PC-F-E.3)
 

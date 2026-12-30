@@ -70,29 +70,37 @@ construchub-suite-pc/
 │                             # (D.2) genera las credenciales del administrador
 │                             # inicial (arranque vacío)
 ├── src-tauri/                # cáscara Tauri 2 (andamio de PC-F-C.1)
-│   ├── orquestacion/         # motor del runtime (PC-F-C.2): crate std puro con
-│   │                         # la secuencia PG → base del territorio →
-│   │                         # semilla → sidecar → SIDECAR_LISTO, el apagado
-│   │                         # limpio por EOF de stdin y los módulos
-│   │                         # `perfiles` (C.3, perfiles.json — ADR-0003;
-│   │                         # v2 desde E.2: identidad de equipo de la
-│   │                         # instalación y adjuntos en la nube por perfil),
+│   ├── orquestacion/         # motor del runtime (PC-F-C.2): crate Rust con
+│   │                         # UNA dependencia externa (rustls — ADR-0005)
+│   │                         # con la secuencia PG → base del territorio →
+│   │                         # semilla → esquema sync (E.3) → sidecar →
+│   │                         # SIDECAR_LISTO, el apagado limpio por EOF de
+│   │                         # stdin y los módulos `perfiles` (C.3,
+│   │                         # perfiles.json — ADR-0003; v2 desde E.2:
+│   │                         # identidad de equipo de la instalación y
+│   │                         # adjuntos en la nube por perfil),
 │   │                         # `diagnostico` (C.4, mapeo «fallo → página»),
 │   │                         # `novedades` (C.5, CHANGELOG incrustado por
 │   │                         # include_str!), `migraciones` (D.1: la base del
 │   │                         # territorio nace si falta y las migraciones del
 │   │                         # pin se aplican SOLO si falta alguna),
 │   │                         # `semilla` (D.2: siembra el administrador
-│   │                         # inicial si la base está vacía) y `respaldo`
+│   │                         # inicial si la base está vacía), `respaldo`
 │   │                         # (D.3: volcado a archivo con SHA-256 y
-│   │                         # restauración verificada en transacción) —
-│   │                         # los tres por el `protocolo_pg` (cliente
-│   │                         # mínimo de PG con COPY, std puro) y el SHA-256
-│   │                         # del respaldo por `sha256` (FIPS 180-4 a
-│   │                         # mano). `sync_esquema` (E.2: el esquema sync
-│   │                         # territorial de ADR-0005 — el SQL con sus 35
-│   │                         # disparadores es fuente única con el bootstrap
-│   │                         # de Neon)
+│   │                         # restauración verificada en transacción,
+│   │                         # sin captura de sync) y `sync` (E.3: el motor
+│   │                         # de sincronización territorial — los tres
+│   │                         # canales del diseño + adjuntos, LWW con
+│   │                         # archivo de conflictos) — por el
+│   │                         # `protocolo_pg` (cliente mínimo de PG con COPY
+│   │                         # y TLS/SASL al extremo remoto), los
+│   │                         # algoritmos congelados A MANO (`sha256`,
+│   │                         # `sha1`, `scram` — FIPS/RFC con vectores
+│   │                         # publicados) y la criptografía viva en
+│   │                         # `rustls`/`tls`/`http`. `sync_esquema` (E.2:
+│   │                         # el esquema sync territorial de ADR-0005 — el
+│   │                         # SQL con sus 35 disparadores es fuente única
+│   │                         # con el bootstrap de Neon)
 │   ├── src/comandos.rs      # comandos IPC de las páginas locales (C.3–D.3):
 │   │                         # perfiles, conmutación del runtime, diagnóstico,
 │   │                         # novedades, credenciales iniciales y respaldo,
@@ -216,10 +224,10 @@ aceptación, vive en [`docs/planificacion/Plan-Maestro.md`](docs/planificacion/P
 - **GitHub** (`Reidel-GodOfWar/construchub-suite-pc`): código, CI/CD,
   Releases con instaladores de Windows.
 - **Neon**: un proyecto por territorio para la sincronización opcional cuando
-  haya red. Hoy: `isla-juventud-db` («Isla de la Juventud DB», alta pendiente
-  — PC-F-E.2; el entorno del agente no alcanza la API de Neon y no se evaden
-  bloqueos de red). Mañana, sin cambios de código: `cayo-largo-db`
-  («Cayo Largo del Sur DB»).
+  haya red. Hoy: `isla-juventud-db` («Isla de la Juventud DB», ya en el
+  linaje del pin desde E.2 — migraciones + esquema sync + identidad, y el
+  motor de E.3 corre contra él por rustls + SCRAM). Mañana, sin cambios de
+  código: `cayo-largo-db` («Cayo Largo del Sur DB»).
 - **Vercel**: la producción web de la suite original **no se toca**; este repo
   no despliega en Vercel (la app es offline). El token de Vercel queda
   reservado al propietario para infraestructura futura (landing/docs), nunca
