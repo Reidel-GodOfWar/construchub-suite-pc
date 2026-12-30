@@ -77,17 +77,21 @@ construchub-suite-pc/
 │   │                         # `novedades` (C.5, CHANGELOG incrustado por
 │   │                         # include_str!), `migraciones` (D.1: la base del
 │   │                         # territorio nace si falta y las migraciones del
-│   │                         # pin se aplican SOLO si falta alguna) y
+│   │                         # pin se aplican SOLO si falta alguna),
 │   │                         # `semilla` (D.2: siembra el administrador
-│   │                         # inicial si la base está vacía) — ambos por el
-│   │                         # `protocolo_pg` (cliente mínimo de PG, std puro)
-│   ├── src/comandos.rs      # comandos IPC de las páginas locales (C.3–D.2):
+│   │                         # inicial si la base está vacía) y `respaldo`
+│   │                         # (D.3: volcado a archivo con SHA-256 y
+│   │                         # restauración verificada en transacción) —
+│   │                         # los tres por el `protocolo_pg` (cliente
+│   │                         # mínimo de PG con COPY, std puro) y el SHA-256
+│   │                         # del respaldo por `sha256` (FIPS 180-4 a mano)
+│   ├── src/comandos.rs      # comandos IPC de las páginas locales (C.3–D.3):
 │   │                         # perfiles, conmutación del runtime, diagnóstico,
-│   │                         # novedades y credenciales iniciales, con guarda
-│   │                         # de origen local
+│   │                         # novedades, credenciales iniciales y respaldo,
+│   │                         # con guarda de origen local
 │   └── paginas/              # arranque, asistente, territorios, estados de
-│                             # fallo (C.4), novedades (C.5) y credenciales
-│                             # iniciales (D.2) — CSP 'self'
+│                             # fallo (C.4), novedades (C.5), credenciales
+│                             # iniciales (D.2) y respaldo (D.3) — CSP 'self'
 ├── scripts/                  # scripts de build/CI: vendor del pin (B.1),
 │                             # build standalone (B.2), PG embebido — pin en
 │                             # scripts/pg.pin.json + materialización y

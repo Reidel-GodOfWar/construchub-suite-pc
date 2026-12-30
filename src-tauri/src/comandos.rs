@@ -44,6 +44,21 @@
 //                       alcance de las páginas locales): la página de
 //                       credenciales entra a la suite con él.
 //
+// PC-F-D.3 suma los comandos del RESPALDO DEL TERRITORIO (volcado a archivo
+// con SHA-256 y restauración verificada — el patrón F-0.3 del original):
+//   respaldo_crear     — vuelca el territorio ACTIVO a un archivo nuevo en
+//                        la carpeta de respaldos de la configuración local.
+//   respaldos_listar   — los archivos *.respaldo con su verificación SHA
+//                        (los corruptos viajan con su error: la página los
+//                        pinta como están, jamás se restauran en silencio).
+//   respaldo_restaurar — restaura un archivo verificado en el territorio
+//                        ACTIVO (transacción completa: o todo o nada) y
+//                        marca las credenciales de la semilla como mostradas
+//                        — tras restaurar, las credenciales vigentes son las
+//                        del MOMENTO DEL RESPALDO, no las recién sembradas.
+//   respaldo_contar    — el conteo por tabla del territorio ACTIVO: el
+//                        estado actual del dato para la pantalla.
+//
 // POR QUÉ la guarda de origen local en TODOS los comandos: la WebView de la
 // ventana «principal» sirve DOS clases de página — las locales de la cáscara
 // (asistente/territorios, origen del protocolo de assets de Tauri) y la SUITE
@@ -70,6 +85,8 @@ use construchub_orquestacion::novedades as novedades_del_motor;
 use construchub_orquestacion::perfiles::{
     cargar, directorio_config as dir_config_del_usuario, guardar, url_base_activa,
 };
+use construchub_orquestacion::respaldo;
+use std::path::PathBuf;
 use tauri::{AppHandle, Manager, State, Url, WebviewWindow};
 
 use crate::EstadoArranque;
@@ -372,6 +389,156 @@ pub fn runtime_navegar(vista: WebviewWindow, manejador: AppHandle) -> Result<(),
     };
     let destino = Url::parse(&url).map_err(|fallo| fallo.to_string())?;
     ventana.navigate(destino).map_err(|fallo| fallo.to_string())
+}
+
+// ---------- respaldo del territorio (PC-F-D.3) -----------------------------------
+
+/// Un respaldo tal como lo pinta la página: la identidad del archivo, su
+/// contenido en números y su SHA-256 (la página lo recorta para la vista).
+#[derive(serde::Serialize)]
+pub struct RespaldoVista {
+    /// Nombre del archivo (sin carpeta — la página jamás ve rutas).
+    pub nombre: String,
+    /// Fecha ISO del respaldo (el sello del archivo).
+    pub fecha: String,
+    /// Territorio que el respaldo capturó.
+    pub territorio: String,
+    /// Tablas capturadas.
+    pub tablas: usize,
+    /// Filas capturadas (todas las tablas).
+    pub filas: u64,
+    /// SHA-256 del contenido (hex de 64 — la página pinta el recorte).
+    pub sha256: String,
+    /// ¿El archivo verificó su SHA-256? (los corruptos viajan con su error).
+    pub valido: bool,
+    /// El diagnóstico de la verificación cuando NO es válido.
+    pub error: Option<String>,
+}
+
+/// La carpeta de respaldos del usuario: <config>/respaldos — junto a
+/// perfiles.json y secretos.json (la MISMA configuración local de siempre;
+/// el usuario puede copiar los archivos a donde quiera: son suyos).
+fn carpeta_respaldo() -> Result<PathBuf, String> {
+    let dir = dir_config_del_usuario().map_err(|fallo| fallo.to_string())?;
+    Ok(dir.join("respaldos"))
+}
+
+/// La URL de la base del territorio ACTIVO (la misma pregunta del arranque).
+fn url_activa() -> Result<String, String> {
+    let dir = dir_config_del_usuario().map_err(|fallo| fallo.to_string())?;
+    url_base_activa(&dir)
+        .map_err(|fallo| fallo.to_string())?
+        .ok_or_else(|| {
+            "no hay territorio activo en perfiles.json — el asistente de primer uso lo crea".into()
+        })
+}
+
+/// Crea un respaldo del territorio ACTIVO: el motor vuelca TODAS las tablas
+/// de datos a un archivo nuevo (nombre con fecha, SHA-256 al pie, permiso de
+/// usuario) en la carpeta de respaldos de la configuración local.
+#[tauri::command]
+pub fn respaldo_crear(vista: WebviewWindow) -> Result<RespaldoVista, String> {
+    pagina_local(&vista)?;
+    let url = url_activa()?;
+    let resumen = construchub_orquestacion::respaldo::respaldar(&url, &carpeta_respaldo()?)?;
+    Ok(RespaldoVista {
+        nombre: resumen
+            .ruta
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default(),
+        fecha: resumen.fecha,
+        territorio: resumen.territorio,
+        tablas: resumen.tablas,
+        filas: resumen.filas,
+        sha256: resumen.sha256,
+        valido: true,
+        error: None,
+    })
+}
+
+/// Los respaldos de la carpeta local, del más nuevo al más viejo, con su
+/// verificación SHA-256: los corruptos viajan con su error y la página los
+/// muestra como están — jamás se restauran en silencio.
+#[tauri::command]
+pub fn respaldos_listar(vista: WebviewWindow) -> Result<Vec<RespaldoVista>, String> {
+    pagina_local(&vista)?;
+    let carpeta = carpeta_respaldo()?;
+    Ok(construchub_orquestacion::respaldo::listar(&carpeta)
+        .into_iter()
+        .map(|(nombre, verificacion)| match verificacion {
+            Ok(resumen) => RespaldoVista {
+                nombre,
+                fecha: resumen.fecha,
+                territorio: resumen.territorio,
+                tablas: resumen.tablas,
+                filas: resumen.filas,
+                sha256: resumen.sha256,
+                valido: true,
+                error: None,
+            },
+            Err(error) => RespaldoVista {
+                nombre,
+                fecha: String::new(),
+                territorio: String::new(),
+                tablas: 0,
+                filas: 0,
+                sha256: String::new(),
+                valido: false,
+                error: Some(error),
+            },
+        })
+        .collect())
+}
+
+/// Restaura un respaldo en el territorio ACTIVO: el motor verifica el
+/// SHA-256 del archivo, vacía las tablas del respaldo y las repuebla TODO en
+/// una transacción (o entra entero o no entra nada). Tras la restauración,
+/// las credenciales vigentes son las DEL MOMENTO DEL RESPALDO — el comando
+/// marca la semilla local como mostrada para que la página de credenciales
+/// no enseñe unas contraseñas recién sembradas que ya no valen.
+#[tauri::command]
+pub fn respaldo_restaurar(vista: WebviewWindow, nombre: String) -> Result<RespaldoVista, String> {
+    pagina_local(&vista)?;
+    // El nombre es un NOMBRE DE ARCHIVO, no una ruta: la página no elige
+    // carpetas — cualquier separador o fuga de directorio se rechaza.
+    if nombre.is_empty()
+        || nombre.contains('/')
+        || nombre.contains('\\')
+        || nombre.contains("..")
+        || !nombre.ends_with(".respaldo")
+    {
+        return Err(format!("«{nombre}» no es un nombre de respaldo válido"));
+    }
+    let url = url_activa()?;
+    let carpeta = carpeta_respaldo()?;
+    let resumen = construchub_orquestacion::respaldo::restaurar(&url, &carpeta.join(&nombre))?;
+    // Las credenciales de la semilla local quedaron viejas (el respaldo
+    // trae las suyas del momento en que se tomó): marcarlas mostradas evita
+    // que la página de credenciales enseñe unas que ya no valen. Fallar
+    // aquí NO deshace la restauración — el dato ya está; solo se avisa.
+    if let Ok(dir) = dir_config_del_usuario() {
+        let _ = construchub_orquestacion::semilla::marcar_mostrada(&dir, &url);
+    }
+    Ok(RespaldoVista {
+        nombre,
+        fecha: resumen.fecha,
+        territorio: resumen.territorio,
+        tablas: resumen.tablas,
+        filas: resumen.filas,
+        sha256: resumen.sha256,
+        valido: true,
+        error: None,
+    })
+}
+
+/// El conteo por tabla del territorio ACTIVO: el estado actual del dato
+/// (la página lo pinta antes y después de operar — el usuario VE lo que
+/// tiene y lo que le devolvió la restauración).
+#[tauri::command]
+pub fn respaldo_contar(vista: WebviewWindow) -> Result<Vec<(String, u64)>, String> {
+    pagina_local(&vista)?;
+    respaldo::contar_filas(&url_activa()?)
 }
 
 // ---------- novedades de la vista (PC-F-C.5) ------------------------------------

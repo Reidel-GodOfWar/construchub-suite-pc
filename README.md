@@ -117,8 +117,20 @@ que la suite mientras haya entrega pendiente) — **el criterio verificado
 con conteos Y con el ingreso real: la prueba inicia sesión contra la suite
 del pin con las credenciales sembradas (200 + cookie + panel), el segundo
 arranque no siembra nada y conserva las credenciales (bitácora de la
-sesión 13)**. Sigue PC-F-D.3 (respaldo/restauración por territorio) según
-el [Plan Maestro](docs/planificacion/Plan-Maestro.md). El puntero vivo de
+sesión 13)**. **El dato del territorio ya tiene su seguro (D.3): respaldo
+con SHA-256 y restauración verificada** — el volcado viaja por COPY del
+propio protocolo del motor (la línea de binarios pineada de PG no trae
+`pg_dump`), el archivo vive en la carpeta `respaldos/` de la configuración
+del usuario con su resumen criptográfico al pie (SHA-256 a mano, FIPS
+180-4, std puro) y la restauración verifica el SHA antes de tocar la base
+y repuebla TODO en una transacción con orden topológico de las FK — la
+página «Respaldo…» del menú crea, lista y restaura con confirmación de
+dos clics — **el criterio verificado: respaldo → restaurar → contar, 5/5
+ciclos, cada uno restaurando SOBRE el dato del ciclo anterior con conteos
+idénticos tabla por tabla e inicio de sesión con la contraseña aleatoria
+del ciclo (bitácora de la sesión 14)**. Sigue PC-F-D.4 (adaptador local
+de adjuntos) según el
+[Plan Maestro](docs/planificacion/Plan-Maestro.md). El puntero vivo de
 «dónde continuar» está en
 [`docs/bitacora/ESTADO-ACTUAL.md`](docs/bitacora/ESTADO-ACTUAL.md).
 

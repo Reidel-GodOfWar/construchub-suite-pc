@@ -625,14 +625,18 @@ fn armar_vigia_muerte(manejador: AppHandle, cancelacion: Cancelacion, territorio
 pub fn run() {
     let aplicacion = tauri::Builder::default()
         // Los comandos IPC de las páginas locales (asistente, territorios,
-        // páginas de estado, novedades y credenciales): perfiles_listar /
-        // perfiles_alta / perfiles_activar / runtime_conmutar / runtime_url
-        // (PC-F-C.3), diagnostico_leer (PC-F-C.4 — las páginas de estado
-        // leen el diagnóstico guardado por la cáscara al fallar),
-        // novedades_leer (PC-F-C.5 — la vista «Novedades» lee el CHANGELOG
-        // del binario) y semilla_leer / semilla_mostrada / runtime_navegar
-        // (PC-F-D.2 — la entrega por pantalla de las credenciales iniciales
-        // del territorio y la entrada a la suite tras copiarlas).
+        // páginas de estado, novedades, credenciales y respaldo):
+        // perfiles_listar / perfiles_alta / perfiles_activar /
+        // runtime_conmutar / runtime_url (PC-F-C.3), diagnostico_leer
+        // (PC-F-C.4 — las páginas de estado leen el diagnóstico guardado
+        // por la cáscara al fallar), novedades_leer (PC-F-C.5 — la vista
+        // «Novedades» lee el CHANGELOG del binario), semilla_leer /
+        // semilla_mostrada / runtime_navegar (PC-F-D.2 — la entrega por
+        // pantalla de las credenciales iniciales del territorio y la
+        // entrada a la suite tras copiarlas) y respaldo_crear /
+        // respaldos_listar / respaldo_restaurar / respaldo_contar
+        // (PC-F-D.3 — el respaldo del territorio con SHA-256 y su
+        // restauración verificada).
         .invoke_handler(tauri::generate_handler![
             comandos::perfiles_listar,
             comandos::perfiles_alta,
@@ -644,6 +648,10 @@ pub fn run() {
             comandos::semilla_leer,
             comandos::semilla_mostrada,
             comandos::runtime_navegar,
+            comandos::respaldo_crear,
+            comandos::respaldos_listar,
+            comandos::respaldo_restaurar,
+            comandos::respaldo_contar,
         ])
         .setup(|app| {
             // Estado del arranque ANTES de la conmutación inicial: sus hilos
@@ -678,28 +686,42 @@ pub fn run() {
                 );
             }
 
-            // MENÚ TERRITORIAL Y NOVEDADES (PC-F-C.3/C.5): «Territorios…» abre
-            // la página de perfiles (alta/activación/conmutación) desde
-            // cualquier punto — incluso con la suite servida; «Novedades…»
-            // abre la vista del CHANGELOG del repo (directriz 5: «se enlaza
-            // desde la app», el patrón changelog.ts del módulo Control de
-            // Obra del original — aquí como página LOCAL de la cáscara, sin
-            // tocar la suite); «Volver a la suite» regresa al runtime vivo
-            // (o lo avisa si no lo hay). Menú nativo y no botones dentro de
-            // la suite: la suite NO se toca (ADR-0004) — el pegamento vive en
-            // la cáscara.
+            // MENÚ TERRITORIAL, RESPALDO Y NOVEDADES (PC-F-C.3/D.3/C.5):
+            // «Territorios…» abre la página de perfiles
+            // (alta/activación/conmutación) desde cualquier punto — incluso
+            // con la suite servida; «Respaldo…» abre la página del respaldo
+            // del territorio (PC-F-D.3: crear respaldos con SHA-256 y
+            // restaurarlos — el dato del usuario, en su carpeta local);
+            // «Novedades…» abre la vista del CHANGELOG del repo (directriz
+            // 5: «se enlaza desde la app», el patrón changelog.ts del módulo
+            // Control de Obra del original — aquí como página LOCAL de la
+            // cáscara, sin tocar la suite); «Volver a la suite» regresa al
+            // runtime vivo (o lo avisa si no lo hay). Menú nativo y no
+            // botones dentro de la suite: la suite NO se toca (ADR-0004) —
+            // el pegamento vive en la cáscara.
             let item_territorios =
                 MenuItem::with_id(app, "territorios", "Territorios…", true, None::<&str>)?;
+            let item_respaldo =
+                MenuItem::with_id(app, "respaldo", "Respaldo…", true, None::<&str>)?;
             let item_novedades =
                 MenuItem::with_id(app, "novedades", "Novedades…", true, None::<&str>)?;
             let item_suite =
                 MenuItem::with_id(app, "volver-suite", "Volver a la suite", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&item_territorios, &item_novedades, &item_suite])?;
+            let menu = Menu::with_items(
+                app,
+                &[
+                    &item_territorios,
+                    &item_respaldo,
+                    &item_novedades,
+                    &item_suite,
+                ],
+            )?;
             ventana.set_menu(menu)?;
             // El despacho del menú: la cáscara entera habla español (directriz
             // 1 — y el usuario final es personal técnico de la construcción).
             app.on_menu_event(|manejador, evento| match evento.id().0.as_str() {
                 "territorios" => navegar_local(manejador, "/territorios/index.html"),
+                "respaldo" => navegar_local(manejador, "/respaldo/index.html"),
                 "novedades" => navegar_local(manejador, "/novedades/index.html"),
                 "volver-suite" => navegar_suite(manejador),
                 otro => eprintln!("· menú: elemento sin despacho («{otro}»)"),

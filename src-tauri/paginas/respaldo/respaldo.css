@@ -1,0 +1,222 @@
+/* =============================================================================
+   RESPALDO — estilos de la página de respaldo del territorio (PC-F-D.3)
+   =============================================================================
+   QUÉ: apariencia del panel de respaldo de la cáscara: estado del dato,
+   botón de creación y la lista de archivos con su restauración. Misma
+   identidad visual de sus páginas hermanas (azul profundo de la marca,
+   acento ámbar de obra — la familia de pantallas de la CÁSCARA; la suite
+   servida en 127.0.0.1 conserva sus estilos intactos, ADR-0002).
+   POR QUÉ: la lista es el archivo de la vida del usuario — fila a fila con
+   su fecha, su tamaño en tablas/filas y su SHA recortado (la prueba visible
+   de que el archivo es lo que dice ser); el botón de restauración exige DOS
+   clics (confirmación en el propio botón, sin diálogos del navegador).
+   CONVENCIÓN: clases prefijadas con «respaldo-»; cero estilos inline (la
+   CSP los bloquearía); sin recursos remotos.
+   ========================================================================== */
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+}
+
+body {
+  background: #0e2a47;
+  color: #f4f7fb;
+  font-family: "Segoe UI", "Tahoma", system-ui, sans-serif;
+}
+
+.respaldo {
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 36px 40px 24px 40px;
+}
+
+.respaldo-titulo {
+  margin: 0 0 8px 0;
+  font-size: 26px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+}
+
+.respaldo-sub {
+  margin: 0 0 28px 0;
+  font-size: 15px;
+  line-height: 1.55;
+  color: #c9d7e8;
+}
+
+.respaldo-sub code {
+  font-family: "Cascadia Mono", "Consolas", monospace;
+  color: #ffd48a;
+}
+
+.respaldo-encabezado {
+  margin: 0 0 10px 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: #ffd48a;
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+}
+
+/* El estado del dato: una línea, grande y sin adorno — lo que hay, contado. */
+.respaldo-dato {
+  margin: 0 0 24px 0;
+  font-size: 17px;
+}
+
+.respaldo-dato strong {
+  color: #ffd48a;
+}
+
+/* El botón principal: el ámbar de obra — el gesto que crea el seguro. */
+.respaldo-boton {
+  padding: 12px 28px;
+  border: none;
+  border-radius: 10px;
+  background: #f6a21b;
+  color: #1d2733;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.respaldo-boton:hover {
+  background: #ffb648;
+}
+
+.respaldo-boton:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+/* El resultado de la creación: fecha, tablas, filas y el SHA recortado. */
+.respaldo-resultado {
+  margin: 14px 0 0 0;
+  font-size: 14px;
+  line-height: 1.6;
+  color: #c9d7e8;
+}
+
+.respaldo-resultado strong {
+  color: #f4f7fb;
+}
+
+/* La lista de respaldos: fila por archivo, de la más nueva a la más vieja. */
+.respaldo-archivos {
+  list-style: none;
+  margin: 0 0 16px 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.respaldo-archivo {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  border: 1px solid rgba(244, 247, 251, 0.14);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.respaldo-archivo-info {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.respaldo-archivo-fecha {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.respaldo-archivo-detalle {
+  margin: 2px 0 0 0;
+  font-size: 13px;
+  color: #8fa6c0;
+  overflow-wrap: anywhere;
+}
+
+/* El SHA recortado en mono: la prueba visible, pequeñita. */
+.respaldo-archivo-detalle code {
+  font-family: "Cascadia Mono", "Consolas", monospace;
+  color: #c9d7e8;
+}
+
+/* Restaurar: dos clics — el primero arma la confirmación EN el botón, el
+   segundo la ejecuta. Sin diálogos del navegador: todo visible en la fila. */
+.respaldo-restaurar {
+  flex: none;
+  padding: 9px 18px;
+  border: 1px solid rgba(246, 162, 27, 0.45);
+  border-radius: 8px;
+  background: transparent;
+  color: #ffd48a;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.respaldo-restaurar:hover {
+  border-color: #f6a21b;
+}
+
+.respaldo-restaurar[data-confirmando="1"] {
+  background: #f6a21b;
+  color: #1d2733;
+  font-weight: 600;
+}
+
+.respaldo-restaurar:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+/* Un archivo corrupto no se restaura: la fila lo dice con su error. */
+.respaldo-archivo-roto {
+  border-color: rgba(255, 120, 120, 0.4);
+}
+
+.respaldo-archivo-roto .respaldo-archivo-fecha {
+  color: #ff9d9d;
+}
+
+.respaldo-vacio {
+  margin: 0 0 16px 0;
+  font-size: 14px;
+  color: #8fa6c0;
+}
+
+.respaldo-nota {
+  margin: 0 0 20px 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #8fa6c0;
+}
+
+.respaldo-nota strong {
+  color: #c9d7e8;
+}
+
+.respaldo-error {
+  margin: 12px 0 0 0;
+  font-size: 14px;
+  color: #ff9d9d;
+  overflow-wrap: anywhere;
+}
+
+.respaldo-pie {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 32px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 12px;
+  color: #8fa6c0;
+}

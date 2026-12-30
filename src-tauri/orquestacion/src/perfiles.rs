@@ -512,8 +512,12 @@ fn id_libre(registro: &RegistroPerfiles, nombre: &str) -> String {
 
 // ---------- sello de tiempo ISO-8601 UTC a mano -------------------------------
 
-/** Fecha y hora UTC «YYYY-MM-DDTHH:MM:SSZ» sin dependencias (std puro). */
-fn ahora_iso() -> String {
+/** Fecha y hora UTC «YYYY-MM-DDTHH:MM:SSZ» sin dependencias (std puro).
+ *
+ *  `pub(crate)` desde PC-F-D.3: el respaldo del territorio (respaldo.rs)
+ *  sella sus archivos con la MISMA función — una sola implementación de la
+ *  fecha en el motor, no dos que puedan divergir. */
+pub(crate) fn ahora_iso() -> String {
     let segundos = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default()
