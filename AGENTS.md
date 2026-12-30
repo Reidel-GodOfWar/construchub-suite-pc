@@ -74,7 +74,9 @@ construchub-suite-pc/
 │   │                         # la secuencia PG → base del territorio →
 │   │                         # semilla → sidecar → SIDECAR_LISTO, el apagado
 │   │                         # limpio por EOF de stdin y los módulos
-│   │                         # `perfiles` (C.3, perfiles.json — ADR-0003),
+│   │                         # `perfiles` (C.3, perfiles.json — ADR-0003;
+│   │                         # v2 desde E.2: identidad de equipo de la
+│   │                         # instalación y adjuntos en la nube por perfil),
 │   │                         # `diagnostico` (C.4, mapeo «fallo → página»),
 │   │                         # `novedades` (C.5, CHANGELOG incrustado por
 │   │                         # include_str!), `migraciones` (D.1: la base del
@@ -86,7 +88,11 @@ construchub-suite-pc/
 │   │                         # restauración verificada en transacción) —
 │   │                         # los tres por el `protocolo_pg` (cliente
 │   │                         # mínimo de PG con COPY, std puro) y el SHA-256
-│   │                         # del respaldo por `sha256` (FIPS 180-4 a mano)
+│   │                         # del respaldo por `sha256` (FIPS 180-4 a
+│   │                         # mano). `sync_esquema` (E.2: el esquema sync
+│   │                         # territorial de ADR-0005 — el SQL con sus 35
+│   │                         # disparadores es fuente única con el bootstrap
+│   │                         # de Neon)
 │   ├── src/comandos.rs      # comandos IPC de las páginas locales (C.3–D.3):
 │   │                         # perfiles, conmutación del runtime, diagnóstico,
 │   │                         # novedades, credenciales iniciales y respaldo,
@@ -97,8 +103,9 @@ construchub-suite-pc/
 ├── scripts/                  # scripts de build/CI: vendor del pin (B.1),
 │                             # build standalone (B.2), PG embebido — pin en
 │                             # scripts/pg.pin.json + materialización y
-│                             # gobierno del clúster (B.3) —, humos (B.2/B.5)
-│                             # e higiene de la CI
+│                             # gobierno del clúster (B.3) —, humos (B.2/B.5),
+│                             # bootstrap del territorio Neon (E.2) e
+│                             # higiene de la CI
 ├── overlays/                 # pegamento de build sobre el vendor (ADR-0004 §3):
 │                             # `plataforma-standalone` (B.2: salida standalone)
 │                             # y `adjuntos-locales` (D.4: el almacén local de

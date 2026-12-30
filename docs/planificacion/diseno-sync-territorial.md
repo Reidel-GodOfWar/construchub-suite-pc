@@ -167,21 +167,43 @@ Neon del territorio) DESPUÉS de las migraciones, como D.1 crea la base y D.2
 siembra: la lógica del original no cambia; su base de datos local es nuestra
 runtime.
 
+> **Concreción de PC-F-E.2:** el SQL DEFINITIVO vive en
+> `src-tauri/orquestacion/src/sync_esquema.sql` (fuente única — el mismo
+> archivo lo instala el motor Rust por `include_str!` y el bootstrap del
+> territorio Neon desde `scripts/neon-bootstrap.mjs`). Tres refinamientos
+> que la concreción añadió a este diseño:
+>
+> 1. **`seq BIGSERIAL` en el outbox**: la marca de agua del PULL es el orden
+>    de inserción EN LA BASE FUENTE (monotónico localmente), no la `marca`
+>    de reloj de pared — inmune al sesgo entre PC (una marca «futura» jamás
+>    hace re-pull eterno). La `marca` viaja con la fila y sigue mandando
+>    para el LWW.
+> 2. **Semántica de «lo pendiente» en el disparador**: el outbox guarda el
+>    ESTADO ACTUAL por fila (un UPDATE sustituye el pendiente previa; un
+>    DELETE retira su upsert y deja el tombstone; un re-INSERT retira el
+>    tombstone) — el drenaje es trivial y el orden local de eventos jamás
+>    resucita un borrado.
+> 3. **`sync.adjuntos_pendientes`** (§6) y la resolución por capas del
+>    `equipo` (variable de sesión del motor → valor almacenado de la
+>    instalación; sin identidad, RAISE — fail-closed con mensaje claro).
+
 ```sql
+-- La forma esquemática (el SQL completo y comentado: sync_esquema.sql)
 CREATE SCHEMA IF NOT EXISTS sync;
 
 -- La captura: toda escritura de la suite queda registrada con fila completa
 CREATE TABLE sync.outbox (
-  op_id     UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  tabla     TEXT        NOT NULL,          -- «construchub."Obra"»
-  id_fila   TEXT        NOT NULL,          -- PK de la fila (texto: los ids lo son)
-  accion    TEXT        NOT NULL,          -- upsert | delete
-  datos     JSONB,                         -- fila COMPLETA (null en delete)
-  marca     TIMESTAMPTZ NOT NULL,          -- la firma el PG que recibe la escritura
-  equipo    TEXT        NOT NULL,          -- equipo_id de la instalación
-  drenado   BOOLEAN     NOT NULL DEFAULT false  -- ya empujado (traza compactable)
+  op_id   UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  seq     BIGSERIAL   NOT NULL,        -- marca de agua del pull (orden local)
+  tabla   TEXT        NOT NULL,        -- «construchub."Obra"»
+  id_fila TEXT        NOT NULL,        -- PK de la fila (texto: los ids lo son)
+  datos   JSONB       NOT NULL,        -- fila COMPLETA (la unidad de replicación)
+  marca   TIMESTAMPTZ NOT NULL,        -- la firma el PG que recibe la escritura
+  equipo  TEXT        NOT NULL,        -- equipo_id de la instalación
+  drenado BOOLEAN     NOT NULL DEFAULT false  -- ya empujado (traza compactable)
 );
 CREATE INDEX ON sync.outbox (tabla, id_fila);
+CREATE INDEX ON sync.outbox (drenado, seq);
 
 -- Los deletes: sin ellos, un borrado local es indistinguible de «aún sin sincronizar»
 CREATE TABLE sync.tombstones (
@@ -212,6 +234,17 @@ CREATE TABLE sync.corridas (
   direcciones TEXT        NOT NULL,        -- «push|pull|catalogo|adjuntos»
   conteos     JSONB       NOT NULL,        -- por tabla: enviadas/aplicadas/skips/conflictos
   error       TEXT
+);
+
+-- La cola de réplica de adjuntos (§6)
+CREATE TABLE sync.adjuntos_pendientes (
+  tabla        TEXT        NOT NULL,
+  id_fila      TEXT        NOT NULL,
+  nombre_local TEXT        NOT NULL,
+  intentos     INTEGER     NOT NULL DEFAULT 0,   -- tope de §7 (5)
+  ultimo_error TEXT,
+  encolado_en  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (tabla, id_fila)
 );
 ```
 

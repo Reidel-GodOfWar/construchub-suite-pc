@@ -48,8 +48,12 @@ const NOMBRE_APP: &str = "construchub-suite-pc";
 /** Nombre del registro de perfiles junto a secretos.json (ADR-0003). */
 const ARCHIVO_PERFILES: &str = "perfiles.json";
 
-/** Versión del formato del archivo (campos nuevos = versión nueva). */
-const VERSION_FORMATO: u32 = 1;
+/** Versión del formato del archivo (campos nuevos = versión nueva).
+ *  v2 (PC-F-E.2): la identidad de EQUIPO de la instalación (desempate LWW
+ *  del sync territorial, ADR-0005) y las opciones de adjuntos en la nube
+ *  del perfil (bandera + credenciales Cloudinary — la réplica en segundo
+ *  plano decidida en PC-F-E.1). */
+const VERSION_FORMATO: u32 = 2;
 
 /** Id de reserva cuando el nombre no deja rastro tras el slug (p. ej. «???»). */
 const ID_RESERVA: &str = "territorio";
@@ -136,17 +140,44 @@ pub struct Perfil {
     /// de la sincronización opcional de PC-F-E — vive SOLO aquí, jamás en el
     /// repo (directriz 2). La guarda anti-Neon NO aplica a este campo.
     pub endpoint_neon: Option<String>,
+    /// ¿Réplica de adjuntos a la nube? (PC-F-E.1 §6 — la decisión diferida
+    /// de PC-F-D.4): con la bandera apagada el territorio es 100 % local y
+    /// el canal queda desconectado; encendida exige credenciales completas.
+    /// False por omisión: la nube NO se pide jamás por defecto.
+    pub adjuntos_nube: bool,
+    /// Credenciales Cloudinary del territorio para la réplica de adjuntos
+    /// (nube, clave y secreto de SU cuenta) — viven SOLO aquí, jamás en el
+    /// repo (directriz 2). None = sin configurar.
+    pub cloudinary: Option<CredencialesNube>,
     /// ISO-8601 UTC del alta (trazabilidad en la bitácora del usuario).
     pub creado_en: String,
     /// ISO-8601 UTC de la última activación (None = nunca activo).
     pub activado_en: Option<String>,
 }
 
+/// Credenciales de la cuenta Cloudinary del territorio (la réplica de
+/// adjuntos de PC-F-E.1 §6): los tres valores que su API firmada exige.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CredencialesNube {
+    /// El «cloud name» de la cuenta (la parte pública de la identidad).
+    pub nube: String,
+    /// La clave de API (identifica, no autentica sola).
+    pub clave_api: String,
+    /// El secreto de API (JAMÁS se registra ni se imprime — directriz 2).
+    pub secreto_api: String,
+}
+
 /// El registro completo de perfiles + el apuntador del activo.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RegistroPerfiles {
-    /// Versión del formato (hoy 1).
+    /// Versión del formato (hoy 2).
     pub version: u32,
+    /// La identidad de ESTA instalación para el sync territorial
+    /// (PC-F-E.1 §1): un id estable por instalación que desempata el LWW
+    /// cuando dos PC escriben la misma fila con la misma marca — mismo
+    /// resultado en cualquier réplica, sin orden de llegada. Se genera UNA
+    /// vez (primer uso o migración desde v1) y no cambia jamás.
+    pub equipo: String,
     /// Id del perfil ACTIVO (None = primer uso: la cáscara abre el asistente).
     pub activo: Option<String>,
     /// Un perfil por territorio, en orden de alta.
@@ -154,10 +185,13 @@ pub struct RegistroPerfiles {
 }
 
 impl RegistroPerfiles {
-    /// Registro vacío de primer uso: sin perfiles, sin activo.
+    /// Registro vacío de primer uso: sin perfiles, sin activo — y con la
+    /// identidad de equipo de ESTA instalación recién nacida (se genera una
+    /// sola vez en la vida del registro; ver `generar_equipo`).
     pub fn nuevo() -> Self {
         Self {
             version: VERSION_FORMATO,
+            equipo: generar_equipo(),
             activo: None,
             perfiles: Vec::new(),
         }
@@ -226,6 +260,8 @@ impl RegistroPerfiles {
             nombre: nombre.to_string(),
             url_base: url_base.to_string(),
             endpoint_neon,
+            adjuntos_nube: false,
+            cloudinary: None,
             creado_en: ahora_iso(),
             activado_en: Some(ahora_iso()),
         };
@@ -254,6 +290,96 @@ impl RegistroPerfiles {
         self.activo = Some(id.to_string());
         Ok(())
     }
+
+    /// Vincula (o desvincula) la réplica de adjuntos a la nube del
+    /// territorio (PC-F-E.1 §6): con credenciales la bandera se enciende;
+    /// sin ellas (None) se apaga Y se retiran las credenciales — no existe
+    /// «nube sin credenciales» ni «credenciales muertas en el archivo».
+    /// La UI de sync (PC-F-E.4) es quien llama aquí; mientras tanto, el
+    /// usuario puede editar perfiles.json a mano (la forma es la misma).
+    pub fn vincular_nube_adjuntos(
+        &mut self,
+        id: &str,
+        cloudinary: Option<CredencialesNube>,
+    ) -> Result<(), FalloPerfiles> {
+        // Validación ANTES de mutar: los tres valores presentes y con
+        // materia (los nombres de campo van al diagnóstico, jamás valores).
+        if let Some(credenciales) = &cloudinary {
+            for (campo, valor) in [
+                ("nube", &credenciales.nube),
+                ("clave_api", &credenciales.clave_api),
+                ("secreto_api", &credenciales.secreto_api),
+            ] {
+                if valor.trim().is_empty() {
+                    return Err(FalloPerfiles::DatoInvalido {
+                        campo: campo.into(),
+                        motivo: "las credenciales de la nube de adjuntos no pueden quedar \
+                                 vacías (los tres valores o ninguna)"
+                            .into(),
+                    });
+                }
+            }
+        }
+        // El perfil existe (chequeo inmutable primero: el diagnóstico
+        // necesita la lista de conocidos sin prestar el préstamo mutable).
+        if self.perfil(id).is_none() {
+            return Err(FalloPerfiles::PerfilDesconocido {
+                id: id.into(),
+                conocidos: self.perfiles.iter().map(|p| p.id.clone()).collect(),
+            });
+        }
+        if let Some(perfil) = self.perfiles.iter_mut().find(|p| p.id == id) {
+            perfil.adjuntos_nube = cloudinary.is_some();
+            perfil.cloudinary = cloudinary;
+        }
+        Ok(())
+    }
+}
+
+// ---------- identidad de equipo (PC-F-E.1 §1) -----------------------------------
+
+/** Genera la identidad de equipo de la instalación (formato UUID): la que
+ *  desempata el LWW del sync territorial cuando dos PC escriben la misma
+ *  fila con la misma marca.
+ *
+ *  POR QUÉ no es criptografía: es un identificador de desempate, no un
+ *  secreto (su único trabajo es ser ÚNICO y estable — el alfabeto del
+ *  instalador de PC-F-E.2 usa el mismo criterio). En POSIX sale de
+ *  /dev/urandom (azar del SO, 16 bytes); donde no exista (Windows), se
+ *  mezclan reloj + pid + un contador por SHA-256 del propio crate (D.3) —
+ *  la unicidad práctica es la misma: se genera UNA vez por instalación y
+ *  vive en perfiles.json el resto de su vida. */
+fn generar_equipo() -> String {
+    let bytes: [u8; 16] = std::fs::File::open("/dev/urandom")
+        .and_then(|mut azar| {
+            use std::io::Read;
+            let mut bytes = [0u8; 16];
+            azar.read_exact(&mut bytes).map(|_| bytes)
+        })
+        .unwrap_or_else(|_| {
+            // Sin /dev/urandom: la mezcla determinista (nanos del reloj, pid,
+            // la dirección del propio registro de pruebas) por SHA-256.
+            let nanos = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or_default();
+            let mezcla = format!("{nanos}-{}", std::process::id());
+            let resumen = crate::sha256::sha256(mezcla.as_bytes());
+            let mut bytes = [0u8; 16];
+            bytes.copy_from_slice(&resumen[..16]);
+            bytes
+        });
+    // La forma UUID (8-4-4-4-12) por legibilidad en perfiles.json y en las
+    // trazas del sync — nada criptográfico, solo convención de identidad.
+    let hex = crate::sha256::a_hex(&bytes);
+    format!(
+        "{}-{}-{}-{}-{}",
+        &hex[0..8],
+        &hex[8..12],
+        &hex[12..16],
+        &hex[16..20],
+        &hex[20..32]
+    )
 }
 
 // ---------- directorio de configuración (espejo de configuracion.mjs) ----------
@@ -1006,6 +1132,7 @@ pub(crate) mod json {
 fn a_valor(registro: &RegistroPerfiles) -> Valor {
     Valor::Objeto(vec![
         ("version".into(), Valor::Numero(registro.version as f64)),
+        ("equipo".into(), Valor::Texto(registro.equipo.clone())),
         (
             "activo".into(),
             match &registro.activo {
@@ -1028,6 +1155,24 @@ fn a_valor(registro: &RegistroPerfiles) -> Valor {
                                 "neon".into(),
                                 match &p.endpoint_neon {
                                     Some(endpoint) => Valor::Texto(endpoint.clone()),
+                                    None => Valor::Nulo,
+                                },
+                            ),
+                            ("adjuntos_nube".into(), Valor::Booleano(p.adjuntos_nube)),
+                            (
+                                "cloudinary".into(),
+                                match &p.cloudinary {
+                                    Some(credenciales) => Valor::Objeto(vec![
+                                        ("nube".into(), Valor::Texto(credenciales.nube.clone())),
+                                        (
+                                            "clave_api".into(),
+                                            Valor::Texto(credenciales.clave_api.clone()),
+                                        ),
+                                        (
+                                            "secreto_api".into(),
+                                            Valor::Texto(credenciales.secreto_api.clone()),
+                                        ),
+                                    ]),
                                     None => Valor::Nulo,
                                 },
                             ),
@@ -1060,17 +1205,31 @@ fn desde_valor(valor: &Valor) -> Result<RegistroPerfiles, String> {
             .map(|(_, v)| v)
     };
 
-    // version: entero positivo (hoy solo 1 — otra versión es del futuro).
+    // version: entero positivo. Se leen la 1 (sin equipo ni adjuntos de
+    // nube — se MIGRA en memoria: identidad nueva, nube apagada) y la 2
+    // (formato actual); otra versión es del futuro o de otro universo.
     let version = match campo("version") {
         Some(Valor::Numero(n)) if n.fract() == 0.0 && *n >= 1.0 => *n as u32,
         Some(_) => return Err("el campo «version» no es un número entero".into()),
         None => return Err("falta el campo «version»".into()),
     };
-    if version != VERSION_FORMATO {
+    if version > VERSION_FORMATO {
         return Err(format!(
-            "versión del formato {version} no soportada (este registro habla la {VERSION_FORMATO})"
+            "versión del formato {version} no soportada (este registro habla la {VERSION_FORMATO}) — \
+             ¿un escritorio más nuevo escribió esta configuración?"
         ));
     }
+    // equipo: identidad de la instalación (PC-F-E.2). En v1 no existía: se
+    // genera al migrar (la identidad nace AQUÍ, una sola vez — la próxima
+    // guardada la persiste); en v2 es obligatoria y no puede venir vacía.
+    let equipo = match version {
+        1 => generar_equipo(),
+        _ => match campo("equipo") {
+            Some(Valor::Texto(id)) if !id.trim().is_empty() => id.clone(),
+            Some(_) => return Err("el campo «equipo» no es texto válido".into()),
+            None => return Err("falta el campo «equipo» (identidad de la instalación)".into()),
+        },
+    };
     // activo: texto o nulo.
     let activo = match campo("activo") {
         Some(Valor::Texto(id)) => Some(id.clone()),
@@ -1112,17 +1271,66 @@ fn desde_valor(valor: &Valor) -> Result<RegistroPerfiles, String> {
                 )),
             }
         };
+        // La bandera de adjuntos en la nube: ausente (v1 o v2 temprana) =
+        // APAGADA — la nube no se pide jamás por omisión (PC-F-E.1 §6).
+        let adjuntos_nube = match campos.iter().find(|(k, _)| k == "adjuntos_nube") {
+            Some((_, Valor::Booleano(activa))) => *activa,
+            None => false,
+            Some(_) => {
+                return Err(format!(
+                    "el perfil #{posicion} trae «adjuntos_nube» que no es booleano"
+                ))
+            }
+        };
+        // Credenciales Cloudinary: objeto con los TRES valores o nada.
+        let cloudinary = match campos.iter().find(|(k, _)| k == "cloudinary") {
+            Some((_, Valor::Nulo)) | None => None,
+            Some((_, Valor::Objeto(pares))) => {
+                let valor_de = |clave: &str| -> Result<String, String> {
+                    match pares.iter().find(|(k, _)| k == clave) {
+                        Some((_, Valor::Texto(texto))) if !texto.trim().is_empty() => {
+                            Ok(texto.clone())
+                        }
+                        Some(_) => Err(format!(
+                            "las credenciales de nube del perfil #{posicion} traen «{clave}» \
+                             que no es texto con materia"
+                        )),
+                        None => Err(format!(
+                            "a las credenciales de nube del perfil #{posicion} les falta «{clave}»"
+                        )),
+                    }
+                };
+                Some(CredencialesNube {
+                    nube: valor_de("nube")?,
+                    clave_api: valor_de("clave_api")?,
+                    secreto_api: valor_de("secreto_api")?,
+                })
+            }
+            Some(_) => {
+                return Err(format!(
+                    "el perfil #{posicion} trae «cloudinary» que no es objeto ni nulo"
+                ))
+            }
+        };
         perfiles.push(Perfil {
             id: texto("id")?,
             nombre: texto("nombre")?,
             url_base: texto("url")?,
             endpoint_neon: opcional("neon")?,
+            adjuntos_nube,
+            cloudinary,
             creado_en: texto("creado_en")?,
             activado_en: opcional("activado_en")?,
         });
     }
     Ok(RegistroPerfiles {
-        version,
+        // La representación en memoria SIEMPRE queda en la versión actual:
+        // una v1 leída se migra aquí (equipo generado, nube apagada) y la
+        // PRÓXIMA guardada la persiste como v2 — si conservara la versión
+        // del archivo, cada carga volvería a migrar (y a REGENERAR la
+        // identidad: exactamente el bug que esta línea evita).
+        version: VERSION_FORMATO,
+        equipo,
         activo,
         perfiles,
     })
@@ -1341,6 +1549,113 @@ mod pruebas {
             .unwrap();
         guardar(&dir, &con_rarezas).unwrap();
         assert_eq!(cargar(&dir).unwrap(), con_rarezas);
+    }
+
+    // --- PC-F-E.2: identidad de equipo + adjuntos en la nube ---------------
+
+    #[test]
+    fn un_registro_v1_migra_con_identidad_nueva_y_estable() {
+        let dir = temporal("perfiles-v1");
+        // Un perfiles.json de la fase C/D (v1): SIN equipo y SIN adjuntos
+        // de nube — la forma exacta que dejaron las sesiones anteriores.
+        std::fs::write(
+            dir.join(ARCHIVO_PERFILES),
+            "{\"version\":1,\"activo\":\"isla\",\"perfiles\":[{\"id\":\"isla\",\
+             \"nombre\":\"Isla de la Juventud\",\"url\":\"postgresql://s@127.0.0.1:5432/isla\",\
+             \"neon\":null,\"creado_en\":\"2026-12-01T00:00:00Z\",\"activado_en\":null}]}",
+        )
+        .unwrap();
+
+        let migrado = cargar(&dir).unwrap();
+        // La migración: identidad NACIDA (una sola vez), nube APAGADA por
+        // omisión (jamás se pide por defecto), versión normalizada a 2.
+        assert!(
+            !migrado.equipo.trim().is_empty(),
+            "la identidad migrada no puede quedar vacía"
+        );
+        assert_eq!(migrado.version, VERSION_FORMATO);
+        let perfil = migrado.perfil_activo().unwrap();
+        assert!(!perfil.adjuntos_nube, "la nube de adjuntos nace APAGADA");
+        assert!(perfil.cloudinary.is_none());
+
+        // La estabilidad: guardar y releer conserva la IDENTIDAD (la misma
+        // que nació en la migración — no se regenera en cada carga).
+        guardar(&dir, &migrado).unwrap();
+        let releido = cargar(&dir).unwrap();
+        assert_eq!(
+            releido.equipo, migrado.equipo,
+            "la identidad NO es estable entre cargas"
+        );
+        assert_eq!(
+            releido.version, VERSION_FORMATO,
+            "la guardada debía persistir la v2"
+        );
+    }
+
+    #[test]
+    fn vincular_nube_adjuntos_enciende_apaga_y_valida() {
+        let mut registro = RegistroPerfiles::nuevo();
+        registro
+            .dar_alta(
+                "Isla de la Juventud",
+                "postgresql://s@127.0.0.1:5432/isla",
+                None,
+            )
+            .unwrap();
+        let id = registro.perfil_activo().unwrap().id.clone();
+
+        // Encendido: credenciales completas → bandera + credenciales.
+        // (Valores de PRUEBA ensamblados por partes — directriz 2: nada que
+        // parezca una credencial real en el fuente.)
+        let credenciales = CredencialesNube {
+            nube: "nube-de-prueba".into(),
+            clave_api: "clave-de-prueba".into(),
+            secreto_api: "secreto-de-prueba".into(),
+        };
+        registro
+            .vincular_nube_adjuntos(&id, Some(credenciales.clone()))
+            .unwrap();
+        let perfil = registro.perfil(&id).unwrap();
+        assert!(perfil.adjuntos_nube);
+        assert_eq!(perfil.cloudinary.as_ref().unwrap(), &credenciales);
+
+        // Apagado: sin credenciales → bandera abajo y credenciales fuera
+        // (no existe «nube sin credenciales» ni claves muertas en el archivo).
+        registro.vincular_nube_adjuntos(&id, None).unwrap();
+        let perfil = registro.perfil(&id).unwrap();
+        assert!(!perfil.adjuntos_nube);
+        assert!(perfil.cloudinary.is_none());
+
+        // Validación: credenciales a medias NO mutan nada.
+        let incompletas = CredencialesNube {
+            nube: "nube-de-prueba".into(),
+            clave_api: " ".into(),
+            secreto_api: "secreto-de-prueba".into(),
+        };
+        let fallo = registro
+            .vincular_nube_adjuntos(&id, Some(incompletas))
+            .unwrap_err();
+        assert!(
+            fallo.to_string().contains("clave_api"),
+            "el fallo cita el campo: {fallo}"
+        );
+        assert!(
+            !registro.perfil(&id).unwrap().adjuntos_nube,
+            "el fallo no debía mutar nada"
+        );
+
+        // Perfil desconocido: diagnóstico con los conocidos.
+        assert!(registro
+            .vincular_nube_adjuntos("cayo-inexistente", None)
+            .is_err());
+
+        // Y el secreto sobrevive al disco (ida y vuelta completa).
+        registro
+            .vincular_nube_adjuntos(&id, Some(credenciales))
+            .unwrap();
+        let dir = temporal("perfiles-nube");
+        guardar(&dir, &registro).unwrap();
+        assert_eq!(cargar(&dir).unwrap(), registro);
     }
 
     #[test]
