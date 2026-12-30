@@ -37,10 +37,15 @@
 //       (ON CONFLICT DO NOTHING — re-preparar no re-identifica).
 //
 // POR QUÉ arranque completo y no migraciones solas: la secuencia real de
-// E.3 instalará el esquema TRAS las migraciones con el runtime ya vivo; la
-// prueba ejercita el MISMO orden (arrancar → detener → instalar →
-// comportamiento) contra el artefacto real del pin — y de paso deja la
-// base con la semilla de D.2, que V2 usa de testigo.
+// E.3 instala el esquema TRAS las migraciones con el runtime ya vivo; esta
+// prueba verifica la PUERTA instaladora con su PROPIA identidad fija, así
+// que apaga el paso del arranque (`esquema_sync = false`, la misma bandera
+// del contrato y el diagnóstico) y ejercita el orden a mano (arrancar →
+// detener → instalar → comportamiento) contra el artefacto real del pin —
+// y de paso deja la base con la semilla de D.2, que V2 usa de testigo.
+// (Que el ARRANQUE instala el esquema con la identidad del registro lo
+// verifica la prueba del motor, tests/sync.rs, que nace por el arranque
+// real SIN tocar la bandera.)
 //
 // Requisitos del entorno (los mismos que adjuntos/respaldo): PG localizable,
 // vendor instalado y artefacto construido (node scripts/build.mjs).
@@ -100,6 +105,13 @@ fn el_esquema_sync_se_instala_y_captura_como_el_diseno_manda() {
     let url = cluster.url_con_base(BASE_TERRITORIO);
     let mut cfg = Configuracion::nueva(&raiz, url.clone());
     cfg.config_dir = Some(dir_config.clone());
+    // Sin esta bandera, el paso 2b del arranque (E.3) instala el esquema con
+    // la identidad del registro de perfiles — y la identidad de una base
+    // preparada JAMÁS se reescribe (ON CONFLICT DO NOTHING), así que la
+    // instalación de abajo con EQUIPO_PRUEBA no podría fijar la suya. Esta
+    // prueba verifica la puerta instaladora: el arranque la deja apagada y
+    // el instalador se llama a mano, como en E.2.
+    cfg.esquema_sync = false;
     let manejable = arrancar(&cfg, &cancelacion_nueva())
         .expect("el arranque del territorio (con el esquema sync aún sin instalar) falló");
     let cierre = manejable.detener();
