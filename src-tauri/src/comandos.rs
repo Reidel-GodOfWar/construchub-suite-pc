@@ -517,7 +517,7 @@ pub fn respaldo_restaurar(vista: WebviewWindow, nombre: String) -> Result<Respal
     // trae las suyas del momento en que se tomó): marcarlas mostradas evita
     // que la página de credenciales enseñe unas que ya no valen. Fallar
     // aquí NO deshace la restauración — el dato ya está; solo se avisa.
-    if let Some(dir) = dir_config_del_usuario().ok() {
+    if let Ok(dir) = dir_config_del_usuario() {
         let _ = construchub_orquestacion::semilla::marcar_mostrada(&dir, &url);
     }
     Ok(RespaldoVista {
