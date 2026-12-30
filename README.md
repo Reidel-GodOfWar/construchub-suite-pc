@@ -155,7 +155,13 @@ base local) con LWW por (marca, equipo); y los adjuntos con réplica en
 segundo plano a Cloudinary (la decisión diferida de D.4, cerrada) — el
 documento:
 [diseno-sync-territorial.md](docs/planificacion/diseno-sync-territorial.md).
-Sigue PC-F-E.2 (infra Neon del territorio) según el
+**El territorio Neon ya existe en el linaje del pin (E.2, sesión 17)**: el
+SQL concreto del esquema `sync` con sus 35 disparadores de captura
+(fuente única entre el motor y el bootstrap), la prueba de aceptación que
+verifica el COMPORTAMIENTO de la captura contra un territorio recién
+nacido, y **la corrida real contra `isla-juventud-db`** — migraciones,
+esquema, identidad y verificación de contrato, idempotente (la credencial
+vive solo en el canal privado). Sigue PC-F-E.3 (el motor de sync) según el
 [Plan Maestro](docs/planificacion/Plan-Maestro.md). El puntero vivo de
 «dónde continuar» está en
 [`docs/bitacora/ESTADO-ACTUAL.md`](docs/bitacora/ESTADO-ACTUAL.md).

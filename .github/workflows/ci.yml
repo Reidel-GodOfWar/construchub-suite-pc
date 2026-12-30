@@ -129,6 +129,20 @@
 # del expediente) tiene su extremo local: sondeo de modo + subida con la
 # FORMA de Cloudinary ({secure_url, public_id, bytes}).
 #
+# Desde PC-F-E.2 (infra Neon del territorio), el job `build` suma DOS
+# piezas del criterio («esquema verificado contra el diseño; sin secretos
+# en repo»): la PRUEBA del esquema sync (tests/sync_esquema.rs) contra la
+# base real de un territorio recién nacido (arranque completo → instalar
+# → el COMPORTAMIENTO de la captura: 35 tablas del conjunto, fila completa
+# JSONB, sustitución de lo pendiente, tombstones, resurrección, eco
+# apagado del motor, identidad de plataforma, identempotencia) y la
+# AUTO-PRUEBA del bootstrap del territorio (scripts/neon-bootstrap.mjs
+# --prueba: el MISMO camino del operador — migraciones del pin por el
+# prisma del vendor + esquema sync + identidad + verificación de las
+# cuentas — contra un PG efímero local, sin red ni credencial alguna:
+# la corrida REAL contra Neon la ejecuta el agente/propietario con la
+# credencial del canal privado y se documenta en la bitácora).
+#
 # El plan maestro agrega jobs por fase: en PC-F-F se suma el empaquetado
 # (release.yml). Cada adición se hace por PR con su sección del plan.
 #
@@ -314,6 +328,20 @@ jobs:
       - name: Adjuntos locales — alta de obra con foto sin red, byte a byte (criterio PC-F-D.4)
         run: cargo test -p construchub-orquestacion --test adjuntos -- --nocapture --test-threads=1
         working-directory: src-tauri
+      # PC-F-E.2 (criterio de aceptación): el esquema sync del diseño
+      # (ADR-0005) verificado contra la base real de un territorio recién
+      # nacido — el arranque completo de la fase D deja la base migrada y
+      # sembrada; la prueba instala el esquema por las puertas del motor y
+      # verifica el COMPORTAMIENTO de la captura (el detalle en la
+      # cabecera de tests/sync_esquema.rs). Después, la auto-prueba del
+      # bootstrap del territorio: el MISMO camino del operador que prepara
+      # el Neon (migraciones + esquema + identidad + verificación) contra
+      # un PG efímero local — sin red ni credencial alguna (directriz 2).
+      - name: Esquema sync — la captura del diseño, verificada (criterio PC-F-E.2)
+        run: cargo test -p construchub-orquestacion --test sync_esquema -- --nocapture --test-threads=1
+        working-directory: src-tauri
+      - name: Bootstrap del territorio — auto-prueba completa (criterio PC-F-E.2)
+        run: node scripts/neon-bootstrap.mjs --prueba
 
   # PC-F-C.1 (criterio de aceptación): la cáscara Rust pasa el formato y los
   # lints estrictos — cargo fmt --check + cargo clippy con warnings como

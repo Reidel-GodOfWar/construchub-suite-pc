@@ -228,6 +228,8 @@ function validarEstructura() {
     'src-tauri/orquestacion/src/semilla.rs',
     'src-tauri/orquestacion/src/sha256.rs',
     'src-tauri/orquestacion/src/respaldo.rs',
+    'src-tauri/orquestacion/src/sync_esquema.rs',
+    'src-tauri/orquestacion/src/sync_esquema.sql',
     'src-tauri/orquestacion/tests/contrato-sidecar.rs',
     'src-tauri/orquestacion/tests/ciclo-vida.rs',
     'src-tauri/orquestacion/tests/perfiles.rs',
@@ -238,6 +240,7 @@ function validarEstructura() {
     'src-tauri/orquestacion/tests/semilla.rs',
     'src-tauri/orquestacion/tests/respaldo.rs',
     'src-tauri/orquestacion/tests/adjuntos.rs',
+    'src-tauri/orquestacion/tests/sync_esquema.rs',
     'src-tauri/orquestacion/tests/comun/mod.rs',
     'src-tauri/orquestacion/tests/auxiliares/sidecar-falso.mjs',
     'src-tauri/orquestacion/tests/auxiliares/sembrar-usuario-gestion.mjs',
@@ -310,6 +313,12 @@ function validarEstructura() {
   }
   if (!existsSync('scripts/pg-embebido.mjs')) {
     problemas.push('falta el pegamento del PG embebido: scripts/pg-embebido.mjs')
+  }
+  // Bootstrap del territorio Neon (PC-F-E.2): prepara la base del territorio
+  // remoto en el linaje del pin (migraciones + esquema sync + identidad +
+  // verificación por contrato) y trae su auto-prueba (la corre la CI).
+  if (!existsSync('scripts/neon-bootstrap.mjs')) {
+    problemas.push('falta el bootstrap del territorio Neon: scripts/neon-bootstrap.mjs')
   }
 
   // Mecanismo de continuidad §0 presente en AGENTS.md.

@@ -8,6 +8,62 @@ refleja en la vista «Novedades» de la app (directriz 5 de AGENTS.md).
 ## [Sin publicar]
 
 ### Agregado
+- **PC-F-E.2 (infra Neon del territorio) CERRADA — el criterio verificado
+  en DOS planos: la prueba de aceptación de la CI contra un territorio
+  recién nacido Y la corrida REAL contra el proyecto Neon
+  `isla-juventud-db` (11/11 migraciones del pin, esquema sync completo,
+  verificación de contrato en verde e idempotencia demostrada; la
+  credencial vive solo en el canal privado — directriz 2):**
+  - `src-tauri/orquestacion/src/sync_esquema.sql` — **el diseño de E.1 §5
+    en SQL concreto** (la fuente única: el mismo archivo lo instala el
+    motor Rust por `include_str!` y el bootstrap de Neon): el esquema
+    `sync` completo (estado, outbox con `seq` monotónico para la marca de
+    agua del pull — inmune al sesgo de reloj entre PC, tombstones,
+    conflictos, corridas, adjuntos_pendientes) y la función de captura
+    con sus 35 disparadores (33 tablas de gestión + 2 de identidad). La
+    semántica de «lo pendiente»: el disparador BORRA antes de escribir —
+    el outbox guarda el estado ACTUAL por fila (un UPDATE sustituye el
+    pendiente previo, un DELETE retira su upsert y deja el tombstone, un
+    re-INSERT resucita la fila retirando el tombstone). La identidad del
+    escritor por capas (variable de sesión del motor → valor almacenado)
+    con fail-closed: sin identidad, RAISE con mensaje accionable.
+  - `src-tauri/orquestacion/src/sync_esquema.rs` — **el instalador y la
+    puerta de consulta** por el protocolo del motor: aplica el esquema,
+    escribe la identidad con ON CONFLICT DO NOTHING (re-preparar JAMÁS
+    re-identifica una base) y devuelve el resumen verificable del
+    catálogo. La prueba de hoy y el motor de E.3 comparten las mismas
+    puertas.
+  - `src-tauri/orquestacion/tests/sync_esquema.rs` — **EL CRITERIO,
+    ejecutable (V1–V9)**: contra la base de un territorio recién nacido
+    por el arranque real de la fase D — instalación 35/6, sin captura
+    retroactiva, alta → fila completa JSONB + equipo, update →
+    sustitución de lo pendiente, delete → tombstone, re-insert →
+    resurrección, el motor escribe sin eco (`SET LOCAL
+    sync.captura='off'`), la identidad de plataforma captura con su
+    nombre calificado y re-instalar no duplica nada ni cambia la
+    identidad.
+  - `scripts/neon-bootstrap.mjs` — **el bootstrap del territorio
+    remoto** (el camino del operador): migraciones del pin por el prisma
+    del vendor + esquema sync (el MISMO archivo) + identidad +
+    verificación por CONTRATO (bloque DO con las cuentas del diseño —
+    cualquier descuadre revienta con el detalle). Deriva el endpoint
+    DIRECTO si la URL trae el «-pooler» (el pooler transaccional rompe
+    los bloqueos de `prisma migrate deploy` y el DDL) y registra la URL
+    SIN credenciales. Con `--prueba` corre todo el camino contra un PG
+    efímero local — el paso nuevo de la CI, sin red ni credencial.
+  - `perfiles.rs` **al formato v2**: la identidad de EQUIPO de la
+    instalación en la raíz del registro (el desempate LWW de E.1 §1 —
+    se genera UNA vez: /dev/urandom en POSIX, mezcla SHA-256 donde no
+    exista) y las opciones de adjuntos en la nube por perfil
+    (`adjuntos_nube` — **false por omisión: la nube jamás se pide por
+    defecto** — y `cloudinary` con los tres valores o nada, más
+    `vincular_nube_adjuntos` con validación). La migración v1→v2 es en
+    memoria con normalización a la versión actual (una v1 leída se
+    guarda como v2 — conservar la versión vieja habría regenerado la
+    identidad en cada carga). La UI que edita estas piezas llega con
+    E.4; mientras tanto, perfiles.json a mano (0600, misma forma).
+
+
 - **PC-F-E.1 (diseño fino de sincronización por módulo) CERRADA — el
   criterio de la sección cumplido: el diseño quedó APROBADO por el
   orquestador (las tres decisiones de fondo resueltas con sus

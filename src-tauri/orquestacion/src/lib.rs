@@ -117,6 +117,15 @@ mod sha256;
 // usuario sobre el dato de su territorio).
 pub mod respaldo;
 
+// PC-F-E.2: el esquema «sync» de la sincronización territorial (ADR-0005):
+// captura por disparadores (outbox con fila completa + tombstones), archivo
+// de conflictos, corridas y cola de réplica de adjuntos — el SQL vive en
+// sync_esquema.sql (fuente única con el bootstrap del territorio Neon) y
+// este módulo lo instala y expone la consulta por el protocolo del motor.
+// PÚBLICO: la prueba de aceptación lo verifica hoy y el motor de PC-F-E.3
+// lo instala en el arranque (tras migraciones, como D.1 crea y D.2 siembra).
+pub mod sync_esquema;
+
 // ---------- utilidades de concurrencia ----------------------------------------
 
 /// Tipo de la orden externa de cancelación (la usa la cáscara cuando el
