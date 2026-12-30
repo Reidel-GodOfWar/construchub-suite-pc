@@ -81,6 +81,7 @@ fn d1_fallo_de_arranque_muestra_la_pagina_de_arranque() {
     let mut cfg = Configuracion::nueva(comun::raiz_repo(), URL_PG_MUERTO);
     cfg.guarda_pg = false; // esta prueba es del fallo del ARRANQUE, no de la base
     cfg.migraciones = false;
+    cfg.semilla = false; // desde PC-F-D.2: sin base no hay nada que sembrar
     cfg.config_dir = Some(comun::directorio_temporal("diagnostico-config-d1"));
     // Artefacto inexistente: el sidecar real valida su forma ANTES de
     // arrancar y muere con el código 1 del contrato + su «✗ …» en el
@@ -216,6 +217,7 @@ fn d4_muerte_tras_listo_muestra_la_pagina_de_muerte() {
     let mut cfg = Configuracion::nueva(comun::raiz_repo(), URL_PG_MUERTO);
     cfg.guarda_pg = false;
     cfg.migraciones = false;
+    cfg.semilla = false; // desde PC-F-D.2: sin base no hay nada que sembrar
     cfg.proceso_sidecar = ProcesoSidecar::Personalizado {
         programa: "node".into(),
         argumentos: vec![

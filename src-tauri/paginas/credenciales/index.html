@@ -1,0 +1,71 @@
+<!doctype html>
+<!--
+  QUÉ: página local de CREDENCIALES INICIALES de la cáscara — entrega por
+  pantalla el acceso del administrador que el PRIMER arranque del territorio
+  sembró (PC-F-D.2, arranque vacío decidido por el orquestador: la base nace
+  con las migraciones del original y SIN dato de producción, con un usuario
+  administrador inicial para poder entrar).
+  POR QUÉ: en una base recién nacida no existiría nadie con quien iniciar
+  sesión; las credenciales se generan al primer arranque (contraseña legible
+  aleatoria, guardada solo en la configuración local del usuario — directriz
+  2) y esta página es la ENTREGA: el usuario las copia una vez y entra. Si
+  cierra la app sin entrar, la página vuelve al próximo arranque (el flag
+  «mostrada» solo se marca con el botón «Entrar a la suite»).
+  CONVENCIÓN: sin un solo atributo de estilo ni script inline — la CSP de
+  tauri.conf.json solo permite assets locales ('self'); todo lo visual vive
+  en credenciales.css y la lógica en credenciales.js. Español de Cuba en
+  todo lo visible.
+-->
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ConstrucHub Suite PC — Credenciales iniciales</title>
+  <link rel="stylesheet" href="credenciales.css" />
+  <link rel="icon" type="image/svg+xml" href="../arranque/logo.svg" />
+</head>
+<body>
+  <main class="credenciales">
+    <img class="credenciales-logo" src="../arranque/logo.svg" alt="ConstrucHub Suite PC" width="88" height="88" />
+    <h1 class="credenciales-titulo">Su acceso al territorio</h1>
+    <p class="credenciales-sub">
+      Este territorio de la suite nació vacío, con su usuario administrador
+      inicial. <strong>Copie estas credenciales ahora</strong>: son las que
+      escribe en la pantalla de ingreso de la suite.
+    </p>
+
+    <!-- Las credenciales las trae credenciales.js por IPC (semilla_leer):
+         ningún valor vive en el HTML. -->
+    <dl class="credenciales-datos">
+      <div class="credenciales-campo">
+        <dt class="credenciales-etiqueta">Correo</dt>
+        <dd class="credenciales-valor"><code id="correo">…</code></dd>
+        <button class="credenciales-copiar" type="button" data-copia="correo">Copiar</button>
+      </div>
+      <div class="credenciales-campo">
+        <dt class="credenciales-etiqueta">Contraseña</dt>
+        <dd class="credenciales-valor"><code id="contrasena">…</code></dd>
+        <button class="credenciales-copiar" type="button" data-copia="contrasena">Copiar</button>
+      </div>
+    </dl>
+
+    <p class="credenciales-nota">
+      La contraseña vive únicamente en la configuración de su usuario
+      (archivo <code>semilla-&lt;territorio&gt;.json</code>, de solo lectura
+      para su cuenta) — jamás se envía a internet ni se guarda en el repositorio.
+    </p>
+
+    <div class="credenciales-acciones">
+      <button class="credenciales-entrar" type="button" id="entrar">Entrar a la suite</button>
+    </div>
+
+    <p class="credenciales-error" id="error" hidden></p>
+
+    <footer class="credenciales-pie">
+      <span>100 % offline · datos locales</span>
+      <span>PC-F-D.2 · arranque vacío</span>
+    </footer>
+  </main>
+  <script src="credenciales.js" defer></script>
+</body>
+</html>

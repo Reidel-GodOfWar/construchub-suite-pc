@@ -1,0 +1,178 @@
+/* =============================================================================
+   CREDENCIALES INICIALES DE LA CÁSCARA — estilos (PC-F-D.2)
+   =============================================================================
+   QUÉ: apariencia de la página que entrega las credenciales del
+   administrador inicial del territorio: la misma escena azul profundo de la
+   marca que la página de arranque (es la continuación natural del primer
+   uso), con los datos en tarjetas grandes y legibles y botones de copiado.
+   POR QUÉ: es la PRIMERA credencial que ve quien instala la app: tiene que
+   ser imposible no darse cuenta de que hay que copiarla. Todo local (la CSP
+   solo permite 'self'): pila tipográfica del sistema, cero externos.
+   CONVENCIÓN: clases prefijadas «credenciales-» (no chocan con la suite ni
+   con las páginas hermanas); cero estilos inline (la CSP los bloquearía).
+   ========================================================================== */
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+}
+
+body {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #0e2a47;
+  color: #f4f7fb;
+  font-family: "Segoe UI", "Tahoma", system-ui, sans-serif;
+}
+
+.credenciales {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  max-width: 640px;
+  padding: 0 32px;
+}
+
+.credenciales-logo {
+  width: 88px;
+  height: 88px;
+}
+
+.credenciales-titulo {
+  margin: 20px 0 8px 0;
+  font-size: 28px;
+  font-weight: 600;
+  letter-spacing: 0.4px;
+}
+
+.credenciales-sub {
+  margin: 0 0 24px 0;
+  font-size: 16px;
+  line-height: 1.5;
+  color: #c9d7e8;
+}
+
+/* Las tarjetas de datos: una por credencial, con su botón de copiado al
+   lado — el gesto completo (leer + copiar) cabe en una sola línea. */
+.credenciales-datos {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  margin: 0;
+}
+
+.credenciales-campo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border: 1px solid rgba(246, 162, 27, 0.35);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  text-align: left;
+}
+
+.credenciales-etiqueta {
+  flex: 0 0 auto;
+  font-size: 14px;
+  font-weight: 600;
+  color: #ffd48a;
+}
+
+.credenciales-valor {
+  flex: 1 1 auto;
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.credenciales-valor code {
+  font-size: 18px;
+  font-family: "Cascadia Mono", "Consolas", monospace;
+  color: #f4f7fb;
+  user-select: all; /* un clic selecciona la credencial completa */
+}
+
+/* El botón de copiado: discreto junto al dato (el protagonista es el dato). */
+.credenciales-copiar {
+  flex: 0 0 auto;
+  padding: 8px 14px;
+  border: 1px solid rgba(244, 247, 251, 0.25);
+  border-radius: 8px;
+  background: transparent;
+  color: #f4f7fb;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.credenciales-copiar:hover {
+  border-color: #f6a21b;
+  color: #ffd48a;
+}
+
+/* Confirmación del copiado: el propio botón lo dice (sin diálogos). */
+.credenciales-copiar[data-copiado="1"] {
+  border-color: #f6a21b;
+  color: #ffd48a;
+}
+
+.credenciales-nota {
+  margin: 20px 0 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #8fa6c0;
+}
+
+.credenciales-nota code {
+  font-family: "Cascadia Mono", "Consolas", monospace;
+  color: #c9d7e8;
+}
+
+.credenciales-acciones {
+  margin-top: 28px;
+}
+
+/* El botón que cierra la entrega: el ámbar de obra de la marca — es el
+   siguiente paso del usuario y se ve como tal. */
+.credenciales-entrar {
+  padding: 14px 36px;
+  border: none;
+  border-radius: 10px;
+  background: #f6a21b;
+  color: #1d2733;
+  font-size: 17px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.credenciales-entrar:hover {
+  background: #ffb648;
+}
+
+.credenciales-entrar:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.credenciales-error {
+  margin: 16px 0 0 0;
+  font-size: 14px;
+  color: #ff9d9d;
+}
+
+.credenciales-pie {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  margin-top: 36px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 12px;
+  color: #8fa6c0;
+}

@@ -553,8 +553,12 @@ fn civil_desde_dias(dias: i64) -> (i64, u32, u32) {
 /// Valor JSON mínimo para perfiles.json: objetos, arreglos, textos, números,
 /// booleanos y nulo. No hay flotantes en el registro — `version` es entero;
 /// f64 es el contenedor del parser, la extracción exige integral.
+///
+/// `pub(crate)` desde PC-F-D.2: la semilla del territorio (semilla.rs) usa
+/// el MISMO mini-JSON para su registro local (semilla-<base>.json vive junto
+/// a perfiles.json y comparte gramática — una sola implementación, no dos).
 #[derive(Debug, Clone, PartialEq)]
-enum Valor {
+pub(crate) enum Valor {
     Objeto(Vec<(String, Valor)>),
     Arreglo(Vec<Valor>),
     Texto(String),
@@ -565,7 +569,11 @@ enum Valor {
 
 /// Análisis recursivo con profundidad tope (32): perfiles.json es plano y
 /// pequeño; un archivo con anidamiento desquiciado no se deja leer entero.
-mod json {
+///
+/// `pub(crate)` por la misma razón de `Valor` (PC-F-D.2): la semilla analiza
+/// la línea de contrato del generador y lee/escribe su registro con ESTE
+/// analizador — el único del motor.
+pub(crate) mod json {
     pub const TOPE_PROFUNDIDAD: usize = 32;
 
     /// Analiza un texto JSON completo (con espacios alrededor permitidos).

@@ -56,9 +56,11 @@
 //     credenciales públicas que el e2e de Playwright del shell usa
 //     («panel@construchub.cu» / «ClaveE2E-2026-panel», fixtures de prueba
 //     visibles en el repo original — no son secretos, solo valen contra
-//     la base efímera de la corrida). La semilla de PRODUCCIÓN (arranque
-//     vacío vs carga desde producción) es decisión del orquestador en
-//     PC-F-D.2: este humo no la prejuzga.
+//     la base efímera de la corrida). La semilla de PRODUCCIÓN quedó
+//     decidida en PC-F-D.2 (arranque vacío con administrador inicial
+//     sembrado por el pegamento — semilla.rs/semilla.mjs): este humo
+//     conserva el seed e2e como FIXTURE de prueba, que es su papel desde
+//     B.5.
 //   - La localización de binarios de PostgreSQL se duplica de nuevo
 //     (PG_BINARIOS > PATH > /usr/lib/postgresql/* > ~/herramientas/pg*/bin):
 //     cada prueba de aceptación es un artefacto autosuficiente de su

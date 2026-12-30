@@ -64,24 +64,30 @@ construchub-suite-pc/
 ├── suite.pin.json            # SHA del monorepo original que consume esta versión
 ├── sidecar/                  # runtime Node del escritorio (PC-F-B.4): arranca el
 │                             # artefacto standalone con base local, secretos de
-│                             # sesión del usuario y guarda de salud (API + CLI)
+│                             # sesión del usuario y guarda de salud (API + CLI);
+│                             # `semilla.mjs` (D.2) genera las credenciales del
+│                             # administrador inicial (arranque vacío)
 ├── src-tauri/                # cáscara Tauri 2 (andamio de PC-F-C.1)
 │   ├── orquestacion/         # motor del runtime (PC-F-C.2): crate std puro con
 │   │                         # la secuencia PG → base del territorio →
-│   │                         # sidecar → SIDECAR_LISTO, el apagado limpio por
-│   │                         # EOF de stdin y los módulos `perfiles` (C.3,
-│   │                         # perfiles.json — ADR-0003), `diagnostico`
-│   │                         # (C.4, mapeo «fallo → página»), `novedades`
-│   │                         # (C.5, CHANGELOG incrustado por include_str!)
-│   │                         # y `migraciones` (D.1: la base del territorio
-│   │                         # nace si falta y las migraciones del pin se
-│   │                         # aplican SOLO si falta alguna — cliente mínimo
-│   │                         # del protocolo de PG, std puro)
-│   ├── src/comandos.rs      # comandos IPC de las páginas locales (C.3–C.5):
-│   │                         # perfiles, conmutación del runtime, diagnóstico
-│   │                         # y novedades, con guarda de origen local
+│   │                         # semilla → sidecar → SIDECAR_LISTO, el apagado
+│   │                         # limpio por EOF de stdin y los módulos
+│   │                         # `perfiles` (C.3, perfiles.json — ADR-0003),
+│   │                         # `diagnostico` (C.4, mapeo «fallo → página»),
+│   │                         # `novedades` (C.5, CHANGELOG incrustado por
+│   │                         # include_str!), `migraciones` (D.1: la base del
+│   │                         # territorio nace si falta y las migraciones del
+│   │                         # pin se aplican SOLO si falta alguna) y
+│   │                         # `semilla` (D.2: siembra el administrador
+│   │                         # inicial si la base está vacía) — ambos por el
+│   │                         # `protocolo_pg` (cliente mínimo de PG, std puro)
+│   ├── src/comandos.rs      # comandos IPC de las páginas locales (C.3–D.2):
+│   │                         # perfiles, conmutación del runtime, diagnóstico,
+│   │                         # novedades y credenciales iniciales, con guarda
+│   │                         # de origen local
 │   └── paginas/              # arranque, asistente, territorios, estados de
-│                             # fallo (C.4) y novedades (C.5) — CSP 'self'
+│                             # fallo (C.4), novedades (C.5) y credenciales
+│                             # iniciales (D.2) — CSP 'self'
 ├── scripts/                  # scripts de build/CI: vendor del pin (B.1),
 │                             # build standalone (B.2), PG embebido — pin en
 │                             # scripts/pg.pin.json + materialización y

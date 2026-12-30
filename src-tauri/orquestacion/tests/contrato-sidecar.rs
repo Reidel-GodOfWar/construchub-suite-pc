@@ -60,11 +60,13 @@ fn url_pg_prueba() -> String {
 }
 
 /// Configuración base de las pruebas del contrato: secuencia APAGADA salvo
-/// el sidecar (guarda_pg y migraciones son de la prueba de ciclo de vida).
+/// el sidecar (guarda_pg, migraciones y semilla — desde PC-F-D.2 — son de
+/// la prueba de ciclo de vida: esta prueba no toca base alguna).
 fn configuracion_contrato() -> Configuracion {
     let mut cfg = Configuracion::nueva(comun::raiz_repo(), url_pg_prueba());
     cfg.guarda_pg = false;
     cfg.migraciones = false;
+    cfg.semilla = false;
     cfg.tope_arranque = Duration::from_secs(30);
     cfg
 }

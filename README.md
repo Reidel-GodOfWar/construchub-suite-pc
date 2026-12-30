@@ -73,7 +73,7 @@ está andamiada (`src-tauri/`, C.1: Tauri 2.13.1 con lock sellado, ventana
 1440×900, CSP apretada a `127.0.0.1`, identifier propio, página de arranque
 e iconos de marca) y **la orquestación del runtime ya vive en Rust (C.2)**:
 el motor `src-tauri/orquestacion/` (crate std puro) ejecuta la secuencia
-PostgreSQL → base del territorio → sidecar → `SIDECAR_LISTO` y la cáscara apunta la
+PostgreSQL → base del territorio → semilla → sidecar → `SIDECAR_LISTO` y la cáscara apunta la
 WebView a la suite servida y apaga limpio al cerrar la ventana — **el
 criterio de la sección está verificado: ciclo de vida completo estable en
 20 arranques consecutivos (20/20, evidencia en la bitácora de la sesión 7)**,
@@ -104,10 +104,21 @@ de PostgreSQL, std puro: la línea de binarios pineada no trae `createdb` ni
 falta alguna, consultando la tabla `_prisma_migrations` de la base (la verdad
 única, no un marcador que pueda quedar viejo) — **el criterio verificado: el
 segundo arranque no re-aplica nada (11/11 ya en la base, sin tocar prisma),
-con ambos arranques sirviendo la suite (bitácora de la sesión 12)**. Sigue
-PC-F-D.2 (semilla inicial — decisión del orquestador: arranque vacío o carga
-desde producción) según el
-[Plan Maestro](docs/planificacion/Plan-Maestro.md). El puntero vivo de
+con ambos arranques sirviendo la suite (bitácora de la sesión 12)**. **La
+semilla inicial quedó decidida y ejecutada (D.2): ARRANQUE VACÍO** — la
+decisión del orquestador entre arranque vacío y carga desde producción; la
+base de cada territorio nace sin dato de producción y el primer arranque
+siembra (capa de pegamento, sin tocar el original) al administrador
+inicial: credenciales generadas al vuelo (contraseña legible aleatoria +
+hash en el formato exacto del better-auth del pin), registro local por
+territorio (`semilla-<base>.json`, 0600 — jamás en el repo) y entrega por
+pantalla una sola vez (página de credenciales con copiado, que abre antes
+que la suite mientras haya entrega pendiente) — **el criterio verificado
+con conteos Y con el ingreso real: la prueba inicia sesión contra la suite
+del pin con las credenciales sembradas (200 + cookie + panel), el segundo
+arranque no siembra nada y conserva las credenciales (bitácora de la
+sesión 13)**. Sigue PC-F-D.3 (respaldo/restauración por territorio) según
+el [Plan Maestro](docs/planificacion/Plan-Maestro.md). El puntero vivo de
 «dónde continuar» está en
 [`docs/bitacora/ESTADO-ACTUAL.md`](docs/bitacora/ESTADO-ACTUAL.md).
 

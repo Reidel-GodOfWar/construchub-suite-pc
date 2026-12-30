@@ -30,6 +30,20 @@
 //                       Changelog por el motor: la página local las pinta
 //                       sección a sección, la más reciente primero.
 //
+// PC-F-D.2 suma los comandos de la ENTREGA DE CREDENCIALES INICIALES (la
+// decisión de arranque vacío del orquestador: el primer arranque del
+// territorio siembra al administrador y sus credenciales se entregan POR
+// PANTALLA, una sola vez):
+//   semilla_leer      — las credenciales del territorio ACTIVO (None si no
+//                       hay semilla pendiente de mostrar): lo pinta la
+//                       página de credenciales.
+//   semilla_mostrada  — el botón «Entrar a la suite» las marca entregadas
+//                       (el flag mostrada del registro local del usuario).
+//   runtime_navegar   — apunta la WebView al runtime ACTUAL (la MISMA
+//                       lógica del menú «Volver a la suite», puesta al
+//                       alcance de las páginas locales): la página de
+//                       credenciales entra a la suite con él.
+//
 // POR QUÉ la guarda de origen local en TODOS los comandos: la WebView de la
 // ventana «principal» sirve DOS clases de página — las locales de la cáscara
 // (asistente/territorios, origen del protocolo de assets de Tauri) y la SUITE
@@ -54,9 +68,9 @@
 use construchub_orquestacion::diagnostico::PaginaEstado;
 use construchub_orquestacion::novedades as novedades_del_motor;
 use construchub_orquestacion::perfiles::{
-    cargar, directorio_config as dir_config_del_usuario, guardar,
+    cargar, directorio_config as dir_config_del_usuario, guardar, url_base_activa,
 };
-use tauri::{AppHandle, Manager, State, WebviewWindow};
+use tauri::{AppHandle, Manager, State, Url, WebviewWindow};
 
 use crate::EstadoArranque;
 
@@ -282,6 +296,85 @@ pub fn diagnostico_leer(
             territorio: diagnostico.territorio.clone(),
         }
     }))
+}
+
+// ---------- credenciales iniciales del territorio (PC-F-D.2) --------------------
+
+/// Las credenciales tal como las pinta la página: correo y contraseña del
+/// administrador que el PRIMER arranque del territorio sembró (arranque
+/// vacío, decisión del orquestador) — el registro local del usuario es el
+/// archivo semilla-<base>.json de su configuración, jamás el repo.
+#[derive(serde::Serialize)]
+pub struct CredencialesVista {
+    /// Correo del administrador inicial (admin@construchub.local).
+    pub correo: String,
+    /// Contraseña generada al primer arranque (legible, 4 grupos con guiones).
+    pub contrasena: String,
+}
+
+/// Las credenciales iniciales del territorio ACTIVO (None si este
+/// territorio no tiene semilla — ya entró de otra forma, o su registro local
+/// se perdió): lo pinta la página de credenciales. La puerta es la MISMA
+/// del motor (`semilla::leer`) con la URL del perfil ACTIVO leída del
+/// disco — la página no sabe de URLs, sabe del territorio que sirve.
+#[tauri::command]
+pub fn semilla_leer(
+    vista: WebviewWindow,
+) -> Result<Option<CredencialesVista>, String> {
+    pagina_local(&vista)?;
+    let dir = dir_config_del_usuario().map_err(|fallo| fallo.to_string())?;
+    let Some(url) = url_base_activa(&dir).map_err(|fallo| fallo.to_string())? else {
+        return Ok(None); // sin perfil activo no hay semilla que mostrar
+    };
+    Ok(construchub_orquestacion::semilla::leer(&dir, &url).map(
+        |credenciales| CredencialesVista {
+            correo: credenciales.correo,
+            contrasena: credenciales.contrasena,
+        },
+    ))
+}
+
+/// Marca las credenciales del territorio ACTIVO como ENTREGADAS (el botón
+/// «Entrar a la suite» de la página): la próxima corrida no vuelve a
+/// mostrarlas — el flag mostrada del registro local del usuario.
+#[tauri::command]
+pub fn semilla_mostrada(vista: WebviewWindow) -> Result<(), String> {
+    pagina_local(&vista)?;
+    let dir = dir_config_del_usuario().map_err(|fallo| fallo.to_string())?;
+    let url = url_base_activa(&dir)
+        .map_err(|fallo| fallo.to_string())?
+        .ok_or("no hay territorio activo en perfiles.json — no hay semilla que marcar")?;
+    construchub_orquestacion::semilla::marcar_mostrada(&dir, &url)
+}
+
+/// Apunta la WebView al runtime ACTUAL — la MISMA navegación del menú
+/// «Volver a la suite» (Rust navega; la página jamás inventa URLs absolutas
+/// de plataforma), puesta al alcance de las páginas locales: la página de
+/// credenciales entra a la suite con este comando tras marcar la entrega.
+#[tauri::command]
+pub fn runtime_navegar(vista: WebviewWindow, manejador: AppHandle) -> Result<(), String> {
+    pagina_local(&vista)?;
+    let Some(ventana) = manejador.get_webview_window("principal") else {
+        return Err("la ventana «principal» ya no existe".into());
+    };
+    let estado: State<'_, EstadoArranque> = manejador.state();
+    let url = {
+        let guardia = estado
+            .manejable
+            .lock()
+            .unwrap_or_else(|envenenado| envenenado.into_inner());
+        guardia
+            .as_ref()
+            .map(|manejable| manejable.url().to_string())
+    };
+    let Some(url) = url else {
+        return Err(
+            "no hay runtime vivo — la página de territorios o el asistente saben arrancarlo"
+                .into(),
+        );
+    };
+    let destino = Url::parse(&url).map_err(|fallo| fallo.to_string())?;
+    ventana.navigate(destino).map_err(|fallo| fallo.to_string())
 }
 
 // ---------- novedades de la vista (PC-F-C.5) ------------------------------------
