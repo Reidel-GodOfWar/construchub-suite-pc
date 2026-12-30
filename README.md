@@ -161,7 +161,22 @@ SQL concreto del esquema `sync` con sus 35 disparadores de captura
 verifica el COMPORTAMIENTO de la captura contra un territorio recién
 nacido, y **la corrida real contra `isla-juventud-db`** — migraciones,
 esquema, identidad y verificación de contrato, idempotente (la credencial
-vive solo en el canal privado). Sigue PC-F-E.3 (el motor de sync) según el
+vive solo en el canal privado). **El motor de sync existe y corre (E.3,
+sesión 18)**: los tres canales del diseño (gestión por outbox/tombstones
+con LWW por (marca, equipo) y pull por marca de agua — el refinamiento
+multi-réplica para los tres PC del territorio; controlobra por marca de
+agua con la guarda por `rev` del pin; catálogo precons por diff-pull) más
+el canal de adjuntos (subida firmada y reescritura de URL idempotente),
+la corrida trazada en `sync.corridas` y `rustls` como única dependencia
+externa del crate — la excepción consciente de ADR-0005 (la criptografía
+viva no se escribe a mano; los algoritmos congelados — SCRAM-SHA-256,
+SHA-256, SHA-1 — sí, a mano y con vectores publicados) — **el criterio
+verificado en dos planos: la prueba S1–S9 con dos réplicas y red simulada
+intermitente (`pg_ctl stop` del extremo remoto: nada queda a medias y el
+rearme converge todo) Y la corrida operativa real contra el Neon del
+territorio por rustls + SCRAM-SHA-256, ida y vuelta de escrituras con
+limpieza posterior (bitácora de la sesión 18)**. Sigue PC-F-E.4 (la UI de
+sincronización) según el
 [Plan Maestro](docs/planificacion/Plan-Maestro.md). El puntero vivo de
 «dónde continuar» está en
 [`docs/bitacora/ESTADO-ACTUAL.md`](docs/bitacora/ESTADO-ACTUAL.md).

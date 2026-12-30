@@ -82,6 +82,11 @@ pub(crate) struct DsnPg {
     /// Nombre de la base del territorio (vacía en la URL = la del usuario,
     /// el mismo repliegue de libpq).
     pub base: String,
+    /// ¿Transporte con TLS? (PC-F-E.3, ADR-0005): el territorio Neon no
+    /// acepta conexiones sin él; el clúster local del escritorio (confianza
+    /// de B.3) no lo usa. Lo decide el «sslmode» de la URL — SOLO la vía
+    /// remota del sync lo parsea (el runtime local jamás lo necesita).
+    pub ssl: bool,
 }
 
 /** Decodifica %XX de una pieza de la URL (libpq lo hace igual). */
@@ -126,7 +131,29 @@ pub(crate) fn analizar_dsn(url: &str) -> Result<DsnPg, String> {
     // Guarda y forma general (incluida la anti-Neon) delegada al analizador
     // del motor: fallar aquí es más barato que en la mitad del arranque.
     let direccion = crate::analizar_url_pg(url)?;
+    analizar_dsn_con_forma(direccion, url, false)
+}
 
+/// El DSN del EXTREMO REMOTO del sync territorial (PC-F-E.3): la MISMA
+/// forma que analizar_dsn pero SIN la guarda anti-Neon — el endpoint del
+/// territorio es el único destino remoto legítimo del crate (ADR-0003,
+/// ADR-0005) — y con el «sslmode» de la URL parseado: Neon exige TLS y su
+/// credencial lo trae siempre; sin el parámetro se asume plano (el mismo
+/// repliegue de libpq con sslmode=prefer NO se implementa a propósito:
+/// TLS se pide EXPLÍCITO o no se pide).
+pub(crate) fn analizar_dsn_remoto(url: &str) -> Result<DsnPg, String> {
+    let direccion = crate::analizar_url_pg_libre(url)?;
+    analizar_dsn_con_forma(direccion, url, true)
+}
+
+/** El cuerpo común del análisis (usuario/contraseña/base) — lo comparten la
+ *  vía local (con guarda) y la remota (sin ella), que solo difieren en eso
+ *  y en el sslmode. */
+fn analizar_dsn_con_forma(
+    direccion: crate::DireccionPg,
+    url: &str,
+    remoto: bool,
+) -> Result<DsnPg, String> {
     // Autoridad: lo que sigue al esquema, hasta la primera «/» o «?».
     let resto = url
         .strip_prefix("postgresql://")
@@ -179,12 +206,30 @@ pub(crate) fn analizar_dsn(url: &str) -> Result<DsnPg, String> {
         decodificar_por_ciento(base_cruda)?
     };
 
+    // El sslmode de la query (SOLO la vía remota del sync): «require»,
+    // «verify-ca» o «verify-full» encienden TLS; «disable» o su ausencia lo
+    // dejan plano. Con rustls la verificación SIEMPRE es completa (raíces
+    // públicas de Mozilla): «require» de libpq significa «sin verificar» y
+    // NO se ofrece — con TLS se verifica, o no hay TLS (más honesto que
+    // prometer un modo descuidado).
+    let ssl = remoto
+        && url
+            .split('?')
+            .nth(1)
+            .and_then(|query| {
+                query
+                    .split('&')
+                    .find_map(|par| par.strip_prefix("sslmode=").map(str::trim))
+            })
+            .is_some_and(|modo| matches!(modo, "require" | "verify-ca" | "verify-full" | "prefer"));
+
     Ok(DsnPg {
         usuario,
         contrasena,
         host: direccion.host,
         puerto: direccion.puerto,
         base,
+        ssl,
     })
 }
 
@@ -253,33 +298,87 @@ pub(crate) struct Respuesta {
     pub filas: Vec<Vec<Option<String>>>,
 }
 
+/// El transporte del cliente (PC-F-E.3, ADR-0005): TCP plano para el
+/// clúster local del escritorio (confianza de B.3) o TLS por rustls para el
+/// territorio Neon — Neon no acepta conexiones sin TLS y TLS no se escribe
+/// a mano: es la categoría de criptografía viva con auditoría continua
+/// (la excepción consciente y ÚNICA dependencia del crate).
+enum Flujo {
+    /// TCP sin cifrar: el clúster local, en 127.0.0.1, del propio usuario.
+    Plano(TcpStream),
+    /// TLS 1.2/1.3 por rustls con las raíces públicas de Mozilla: el
+    /// endpoint del territorio. Va en Box: StreamOwned es grande y el
+    /// cliente se mueve por valor entre pasos.
+    Tls(Box<rustls::StreamOwned<rustls::ClientConnection, TcpStream>>),
+}
+
+// Los dos exponen Read/Write: el resto del cliente habla con «el flujo» y
+// no distingue el transporte (el protocolo PG es el mismo por encima).
+impl Read for Flujo {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        match self {
+            Flujo::Plano(flujo) => flujo.read(buffer),
+            Flujo::Tls(flujo) => flujo.read(buffer),
+        }
+    }
+}
+
+impl Write for Flujo {
+    fn write(&mut self, buffer: &[u8]) -> std::io::Result<usize> {
+        match self {
+            Flujo::Plano(flujo) => flujo.write(buffer),
+            Flujo::Tls(flujo) => flujo.write(buffer),
+        }
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        match self {
+            Flujo::Plano(flujo) => flujo.flush(),
+            Flujo::Tls(flujo) => flujo.flush(),
+        }
+    }
+}
+
 /// Conexión mínima por el protocolo 3.0 de PostgreSQL: StartupMessage,
-/// autenticación trust o contraseña en claro, una consulta simple por
-/// llamada y Terminación al soltar. std puro (TcpStream): cero dependencias,
-/// el mínimo privilegio de C.1/C.2 se mantiene.
+/// autenticación trust / contraseña en claro / SCRAM-SHA-256 (el territorio
+/// remoto), una consulta simple por llamada y Terminación al soltar. std
+/// puro salvo rustls para el TLS del extremo remoto (ADR-0005).
 pub(crate) struct ClientePg {
-    flujo: TcpStream,
+    flujo: Flujo,
+    /// El intercambio SCRAM a medio camino (SASLInitialResponse enviado,
+    /// esperando el primero del servidor): el handshake es de DOS idas y
+    /// el estado vive aquí entre mensajes.
+    scram_pendiente: Option<(String, Vec<u8>, String)>,
+    /// El cliente SCRAM con la firma esperada del servidor (esperando su
+    /// mensaje final «v=» — se verifica al llegar).
+    scram_verificacion: Option<crate::scram::ScramCliente>,
 }
 
 impl ClientePg {
     /// Conecta al host:puerto del DSN contra la base pedida y resuelve el
-    /// handshake de autenticación. Las autenticaciones NO soportadas
-    /// (md5, SCRAM/SASL) se rechazan con diagnóstico claro: el modelo del
-    /// escritorio es confianza local (B.3); un PG ajeno con SCRAM no es la
-    /// puerta del runtime.
+    /// handshake de autenticación (trust, contraseña en claro para un PG
+    /// propio del usuario, o SCRAM-SHA-256 para el territorio remoto —
+    /// PC-F-E.3). md5 sigue rechazada: el modelo del escritorio es
+    /// confianza local (B.3) y Neon no la usa.
     pub(crate) fn conectar(dsn: &DsnPg, base: &str) -> Result<Self, String> {
-        let mut flujo = TcpStream::connect((dsn.host.as_str(), dsn.puerto)).map_err(|fallo| {
+        let tcp = TcpStream::connect((dsn.host.as_str(), dsn.puerto)).map_err(|fallo| {
             format!(
                 "no se pudo conectar con el servidor de la base en {}:{} ({fallo})",
                 dsn.host, dsn.puerto
             )
         })?;
-        flujo
-            .set_read_timeout(Some(TOPE_CLIENTE))
+        tcp.set_read_timeout(Some(TOPE_CLIENTE))
             .map_err(|fallo| format!("no se pudo fijar el tope de lectura: {fallo}"))?;
-        flujo
-            .set_write_timeout(Some(TOPE_CLIENTE))
+        tcp.set_write_timeout(Some(TOPE_CLIENTE))
             .map_err(|fallo| format!("no se pudo fijar el tope de escritura: {fallo}"))?;
+
+        // ¿TLS? (solo la vía remota del sync lo pide — el DSN local nace
+        // con ssl=false). SSLRequest y el apretón de manos van ANTES del
+        // StartupMessage: el protocolo exige elegir el transporte primero.
+        let mut flujo = if dsn.ssl {
+            Self::handshake_tls(tcp, &dsn.host)?
+        } else {
+            Flujo::Plano(tcp)
+        };
 
         // StartupMessage: largo + protocolo 3.0 + pares clave\0valor\0 + \0.
         // client_encoding UTF8: todo lo que cruza es texto en UTF-8 (los
@@ -305,9 +404,38 @@ impl ClientePg {
             .write_all(&mensaje)
             .map_err(|fallo| format!("falló el envío del arranque del protocolo: {fallo}"))?;
 
-        let mut cliente = Self { flujo };
+        let mut cliente = Self {
+            flujo,
+            scram_pendiente: None,
+            scram_verificacion: None,
+        };
         cliente.autenticar(dsn)?;
         Ok(cliente)
+    }
+
+    /// El apretón TLS contra el territorio remoto (ADR-0005): SSLRequest
+    /// (8 bytes: largo 8 + código 80877103), el «S» del servidor y el
+    /// handshake de rustls con las raíces públicas de Mozilla — la
+    /// verificación del certificado es COMPLETA siempre (un «require» de
+    /// libpq que no verifica no se ofrece: con TLS se verifica).
+    fn handshake_tls(tcp: TcpStream, host: &str) -> Result<Flujo, String> {
+        let mut tcp = tcp;
+        tcp.write_all(&[0, 0, 0, 8, 0x04, 0xd2, 0x16, 0x2f])
+            .map_err(|fallo| format!("falló el envío de la solicitud SSL: {fallo}"))?;
+        let mut respuesta = [0u8; 1];
+        tcp.read_exact(&mut respuesta)
+            .map_err(|fallo| format!("el servidor no respondió a la solicitud SSL: {fallo}"))?;
+        if respuesta[0] != b'S' {
+            return Err(format!(
+                "el servidor {} rechazó TLS («{}») y el extremo remoto del sync lo exige \
+                 (ADR-0005) — revisar el sslmode de la URL del territorio",
+                host, respuesta[0] as char
+            ));
+        }
+        // El canal en sí (config, raíces, SNI) vive en tls.rs: la decisión
+        // de la pila TLS es UNA y la comparten el protocolo PG y el HTTPS
+        // del canal de adjuntos.
+        Ok(Flujo::Tls(Box::new(crate::tls::canal(host, tcp)?)))
     }
 
     /// Resuelve la secuencia de autenticación hasta ReadyForQuery.
@@ -341,12 +469,73 @@ impl ClientePg {
                                     .into(),
                             )
                         }
+                        // AuthenticationSASL (PC-F-E.3): el territorio remoto
+                        // autentica por SCRAM-SHA-256 — el intercambio del RFC
+                        // 5802/7677 vive en scram.rs, aquí solo el protocolo PG.
                         10 => {
-                            return Err(
-                                "el servidor pide SCRAM (SASL): no soportado — el modelo del \
-                                 escritorio es confianza local (ADR-0002, clúster de PC-F-B.3)"
-                                    .into(),
+                            // La carga es la lista de mecanismos (nombres
+                            // terminados en byte nulo; el último, vacío).
+                            let mecanismos: Vec<&str> =
+                                std::str::from_utf8(&carga[..carga.len().saturating_sub(1)])
+                                    .map_err(|_| "la lista de mecanismos SASL no es UTF-8")?
+                                    .split('\0')
+                                    .filter(|mecanismo| !mecanismo.is_empty())
+                                    .collect();
+                            if !mecanismos.contains(&"SCRAM-SHA-256") {
+                                return Err(format!(
+                                    "el servidor no ofrece SCRAM-SHA-256 (ofrece {mecanismos:?}): \
+                                     no hay intercambio posible con el territorio remoto"
+                                ));
+                            }
+                            let contrasena = dsn.contrasena.as_deref().ok_or(
+                                "el servidor pide SCRAM y la URL del territorio no trae contraseña",
+                            )?;
+                            // El mensaje primero va DENTRO del
+                            // SASLInitialResponse: mecanismo\0 + largo de la
+                            // respuesta inicial + la respuesta en sí.
+                            let (primero, nonce) = crate::scram::cliente_primero(&dsn.usuario);
+                            let mut cuerpo = b"SCRAM-SHA-256\0".to_vec();
+                            cuerpo.extend_from_slice(&i32::to_be_bytes(primero.len() as i32));
+                            cuerpo.extend_from_slice(primero.as_bytes());
+                            Self::enviar(&mut self.flujo, b'p', &cuerpo)?;
+                            self.scram_pendiente = Some((primero, nonce, contrasena.to_string()));
+                        }
+                        // AuthenticationSASLContinue: el primero del servidor
+                        // entra, el final del cliente sale.
+                        11 => {
+                            let (primero, nonce, contrasena) = self
+                                .scram_pendiente
+                                .take()
+                                .ok_or("SASLContinue sin un intercambio SASL previo")?;
+                            let servidor_primero = std::str::from_utf8(
+                                &carga[4.min(carga.len())..],
                             )
+                            .map_err(|_| "el primer mensaje SCRAM del servidor no es UTF-8")?;
+                            let cliente = crate::scram::cliente_final(
+                                &primero,
+                                &nonce,
+                                servidor_primero,
+                                &contrasena,
+                            )?;
+                            let mensaje_final = cliente.mensaje_final.clone();
+                            Self::enviar(&mut self.flujo, b'p', mensaje_final.as_bytes())?;
+                            self.scram_verificacion = Some(cliente);
+                        }
+                        // AuthenticationSASLFinal: la firma del servidor (v=)
+                        // — o su rechazo explícito (e=).
+                        12 => {
+                            let cliente = self
+                                .scram_verificacion
+                                .take()
+                                .ok_or("SASLFinal sin un intercambio SCRAM previo")?;
+                            let servidor_final = std::str::from_utf8(&carga[4.min(carga.len())..])
+                                .map_err(|_| "el mensaje final SCRAM del servidor no es UTF-8")?;
+                            if let Some(detalle) = servidor_final.strip_prefix("e=") {
+                                return Err(format!(
+                                    "el servidor rechazó la autenticación SCRAM: {detalle}"
+                                ));
+                            }
+                            cliente.verificar_servidor(servidor_final)?;
                         }
                         otro => {
                             return Err(format!("código de autenticación no soportado: {otro}"))
@@ -400,8 +589,9 @@ impl ClientePg {
         Ok((tipo, carga))
     }
 
-    /// Escribe un mensaje tipado (largo cuenta sus propios 4 bytes).
-    fn enviar(flujo: &mut TcpStream, tipo: u8, cuerpo: &[u8]) -> Result<(), String> {
+    /// Escribe un mensaje tipado (largo cuenta sus propios 4 bytes) — por
+    /// el transporte que sea (TCP plano o TLS: el protocolo es el mismo).
+    fn enviar(flujo: &mut Flujo, tipo: u8, cuerpo: &[u8]) -> Result<(), String> {
         let mut mensaje = vec![tipo];
         mensaje.extend_from_slice(&i32::to_be_bytes((cuerpo.len() + 4) as i32));
         mensaje.extend_from_slice(cuerpo);

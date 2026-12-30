@@ -395,6 +395,23 @@ impl ClusterEfimero {
     pub fn url_con_base(&self, base: &str) -> String {
         format!("postgresql://suite@127.0.0.1:{}/{base}", self.puerto)
     }
+
+    /// Un binario de ESTE clúster (pg_ctl de nuevo, p. ej.): la prueba de
+    /// PC-F-E.3 para y rearma el clúster «remoto» para simular la red
+    /// intermitente — mismo clúster, mismos datos, disponibilidad cortada.
+    pub fn comando(&self, nombre: &str) -> std::process::Command {
+        self.postgres.comando(nombre)
+    }
+
+    /// Las opciones de arranque del clúster (las MISMAS con que nació):
+    /// rearrear tras una parada de prueba usa exactamente esta forma.
+    pub fn opciones_arranque(&self) -> String {
+        format!(
+            "-p {} -c listen_addresses=127.0.0.1 -c unix_socket_directories={}",
+            self.puerto,
+            self.dir.to_string_lossy()
+        )
+    }
 }
 
 impl Drop for ClusterEfimero {
@@ -419,4 +436,61 @@ impl Drop for ClusterEfimero {
             .status();
         let _ = std::fs::remove_dir_all(&self.dir);
     }
+}
+
+// ---------- piezas de las pruebas de adjuntos y sync (D.4/E.3) --------------------
+
+/** Un JPEG mínimo y DETERMINISTA: SOI + APP0/JFIF + carga útil fija + EOI —
+ *  un sobre bien formado cuyos bytes exactos se comparan de ida y vuelta
+ *  (subida → disco → servicio) sin depender de codificador alguno. */
+pub fn jpeg_prueba() -> Vec<u8> {
+    let mut bytes = vec![
+        0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, b'J', b'F', b'I', b'F', 0x00, 0x01, 0x01, 0x01, 0x00,
+        0x48, 0x00, 0x48, 0x00, 0x00,
+    ];
+    // Carga útil reconocible (la comparación byte a byte no pasa por
+    // casualidad): una escalera fija de 16 bytes.
+    bytes.extend_from_slice(&[
+        0xC0, 0xFF, 0xEE, 0xBA, 0xBE, 0x00, 0x0F, 0xA5, 0x5A, 0x99, 0x12, 0x34, 0x56, 0x78, 0x9A,
+        0xBC,
+    ]);
+    bytes.extend_from_slice(&[0xFF, 0xD9]); // EOI
+    bytes
+}
+
+/** Arma un cuerpo multipart/form-data a mano (std puro): un archivo con su
+ *  nombre y tipo, y los campos de texto que la ruta pida. */
+pub fn multipart(borde: &str, archivo: (&str, &str, &[u8]), campos: &[(&str, &str)]) -> Vec<u8> {
+    let mut cuerpo = Vec::new();
+    cuerpo.extend_from_slice(format!("--{borde}\r\n").as_bytes());
+    cuerpo.extend_from_slice(
+        format!(
+            "Content-Disposition: form-data; name=\"archivo\"; filename=\"{}\"\r\n",
+            archivo.0
+        )
+        .as_bytes(),
+    );
+    cuerpo.extend_from_slice(format!("Content-Type: {}\r\n\r\n", archivo.1).as_bytes());
+    cuerpo.extend_from_slice(archivo.2);
+    cuerpo.extend_from_slice(b"\r\n");
+    for (nombre, valor) in campos {
+        cuerpo.extend_from_slice(format!("--{borde}\r\n").as_bytes());
+        cuerpo.extend_from_slice(
+            format!("Content-Disposition: form-data; name=\"{nombre}\"\r\n\r\n").as_bytes(),
+        );
+        cuerpo.extend_from_slice(valor.as_bytes());
+        cuerpo.extend_from_slice(b"\r\n");
+    }
+    cuerpo.extend_from_slice(format!("--{borde}--\r\n").as_bytes());
+    cuerpo
+}
+
+/** Extrae el valor de una clave textual de un JSON chato de respuesta (sin
+ *  parser: la clave con su valor entre comillas basta — la misma forma que
+ *  las rutas del pin devuelven). */
+pub fn valor_de_json(texto: &str, clave: &str) -> Option<String> {
+    let marca = format!("\"{clave}\":\"");
+    let inicio = texto.find(&marca)? + marca.len();
+    let fin = texto[inicio..].find('"')? + inicio;
+    Some(texto[inicio..fin].to_string())
 }

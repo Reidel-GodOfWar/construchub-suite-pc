@@ -48,6 +48,11 @@
 -- suite lo confunden con tablas de dominio).
 CREATE SCHEMA IF NOT EXISTS sync;
 
+-- La secuencia de orden de los tombstones (existe ANTES que la tabla que
+-- la usa como DEFAULT — y aparte del BIGSERIAL del outbox para que cada
+-- familia tenga su contador propio).
+CREATE SEQUENCE IF NOT EXISTS sync.tombstones_seq;
+
 -- ---------------------------------------------------------------------------
 -- ESTADO: llave/valor del motor — la identidad del equipo (la fija el
 -- instalador), las marcas de agua y la ventana de compactación (las fijará
@@ -88,12 +93,17 @@ CREATE INDEX IF NOT EXISTS outbox_por_drenar ON sync.outbox (drenado, seq);
 -- escribe también en el extremo remoto al propagar un borrado (con la
 -- marca ORIGINAL), y un INSERT que llegue después con marca mayor los
 -- retira (la fila resucitó — el LWW entre borrar y escribir es por marca).
+-- «seq» ordena el PULL por marca de agua (la misma lógica del outbox:
+-- cada réplica tira de lo que aún no ha visto — PC-F-E.3) y «drenado»
+-- marca lo ya EMPUJADO por ESTA réplica (el push es por bandera).
 -- ---------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS sync.tombstones (
   tabla      TEXT        NOT NULL,
   id_fila    TEXT        NOT NULL,
   borrado_en TIMESTAMPTZ NOT NULL DEFAULT now(),
   equipo     TEXT        NOT NULL,
+  seq        BIGINT      NOT NULL DEFAULT nextval('sync.tombstones_seq'),
+  drenado    BOOLEAN     NOT NULL DEFAULT false,
   CONSTRAINT tombstones_pkey PRIMARY KEY (tabla, id_fila)
 );
 CREATE INDEX IF NOT EXISTS tombstones_por_fecha ON sync.tombstones (borrado_en);
@@ -104,9 +114,13 @@ CREATE INDEX IF NOT EXISTS tombstones_por_fecha ON sync.tombstones (borrado_en);
 -- silenciosamente» — ADR-0005). Ambas filas completas: la que quedó
 -- (ganadora) y la que llegó (perdedora); «resuelto» lo marca la decisión
 -- asistida (recuperar al perdedor es reescribirlo como escritura nueva).
+-- «uuid» da identidad ESTABLE al conflicto: el pull lo copia a las demás
+-- réplicas del territorio (para que el usuario lo vea en SU PC) sin
+-- duplicar (ON CONFLICT por uuid — PC-F-E.3).
 -- ---------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS sync.conflictos (
   id             BIGSERIAL   PRIMARY KEY,
+  uuid           UUID        NOT NULL DEFAULT gen_random_uuid(),
   tabla          TEXT        NOT NULL,
   id_fila        TEXT        NOT NULL,
   fila_perdedora JSONB       NOT NULL,
@@ -191,11 +205,14 @@ BEGIN
     -- El upsert pendiente de esta fila sobra: el borrado lo sustituye.
     DELETE FROM sync.outbox
      WHERE tabla = v_tabla AND id_fila = v_id AND NOT drenado;
-    -- El tombstone: el borrado MÁS RECIENTE gana (marca nueva).
+    -- El tombstone: el borrado MÁS RECIENTE gana (marca nueva) y su «seq»
+    -- AVANZA (las demás réplicas tiran por marca de agua de seq — el
+    -- borrado reiterado de la misma fila debe ser visible al pull).
     INSERT INTO sync.tombstones (tabla, id_fila, equipo)
     VALUES (v_tabla, v_id, v_equipo)
     ON CONFLICT (tabla, id_fila)
-    DO UPDATE SET borrado_en = now(), equipo = EXCLUDED.equipo;
+    DO UPDATE SET borrado_en = now(), equipo = EXCLUDED.equipo,
+                  seq = nextval('sync.tombstones_seq');
     RETURN NULL;
   END IF;
 
@@ -366,3 +383,25 @@ CREATE TRIGGER sync_captura AFTER INSERT OR UPDATE OR DELETE ON auth."plataforma
 DROP TRIGGER IF EXISTS sync_captura ON auth."plataforma_account";
 CREATE TRIGGER sync_captura AFTER INSERT OR UPDATE OR DELETE ON auth."plataforma_account"
   FOR EACH ROW EXECUTE FUNCTION sync.capturar('auth."plataforma_account"');
+
+-- ---------------------------------------------------------------------------
+-- ACTUALIZACIÓN DE BASES YA PREPARADAS (PC-F-E.3): las columnas del motor
+-- multi-réplica llegan por ALTER idempotente — la base del territorio Neon
+-- preparada por PC-F-E.2 las recibe re-ejecutando ESTE archivo (el
+-- bootstrap es idempotente) sin perder dato ni identidad alguno.
+-- ---------------------------------------------------------------------------
+ALTER TABLE sync.tombstones ADD COLUMN IF NOT EXISTS seq BIGINT;
+ALTER TABLE sync.tombstones ADD COLUMN IF NOT EXISTS drenado BOOLEAN NOT NULL DEFAULT false;
+-- El DEFAULT de «seq» (el ADD COLUMN no lo trae y el INSERT del disparador
+-- lo necesita en la vía de actualización, igual que en la de instalación).
+ALTER TABLE sync.tombstones ALTER COLUMN seq SET DEFAULT nextval('sync.tombstones_seq');
+-- Relleno de «seq» para filas viejas sin él (la secuencia ya vive arriba).
+UPDATE sync.tombstones SET seq = nextval('sync.tombstones_seq') WHERE seq IS NULL;
+ALTER TABLE sync.tombstones ALTER COLUMN seq SET NOT NULL;
+ALTER TABLE sync.conflictos ADD COLUMN IF NOT EXISTS uuid UUID NOT NULL DEFAULT gen_random_uuid();
+-- Los índices sobre las columnas nuevas van DESPUÉS de sus ALTER: en la vía
+-- de actualización (una base E.2) las columnas nacen arriba — los índices
+-- de la sección de creación todavía no las vería.
+CREATE INDEX IF NOT EXISTS outbox_por_seq     ON sync.outbox (seq);
+CREATE INDEX IF NOT EXISTS tombstones_por_seq ON sync.tombstones (seq);
+CREATE UNIQUE INDEX IF NOT EXISTS conflictos_por_uuid ON sync.conflictos (uuid);

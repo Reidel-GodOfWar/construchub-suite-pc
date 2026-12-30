@@ -67,6 +67,7 @@ fn configuracion_contrato() -> Configuracion {
     cfg.guarda_pg = false;
     cfg.migraciones = false;
     cfg.semilla = false;
+    cfg.esquema_sync = false;
     cfg.tope_arranque = Duration::from_secs(30);
     cfg
 }

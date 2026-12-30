@@ -8,6 +8,79 @@ refleja en la vista «Novedades» de la app (directriz 5 de AGENTS.md).
 ## [Sin publicar]
 
 ### Agregado
+- **PC-F-E.3 (motor de sync local↔Neon) CERRADA — el criterio verificado
+  en DOS planos: la prueba de aceptación S1–S9 con DOS réplicas y red
+  simulada intermitente Y la corrida operativa REAL contra el Neon del
+  territorio (rustls + SCRAM-SHA-256, ida y vuelta de escrituras y
+  limpieza; la prueba ignorada `neon_real` que la produce queda en el
+  repo, credencial por entorno — directriz 2):**
+  - `src-tauri/orquestacion/src/sync.rs` — **EL MOTOR**: los tres canales
+    del diseño + adjuntos, cada uno en ambas direcciones, con la corrida
+    trazada en `sync.corridas` (abierta ANTES de conectar el remoto: la
+    red caída ES un resultado de la corrida, no su ausencia).
+    **Gestión** por outbox/tombstones del esquema E.2: push de lo
+    pendiente y pull por **marca de agua de `seq`** (el refinamiento
+    multi-réplica: con TRES PC por territorio, marcar la copia de Neon
+    como «drenada» dejaría ciego al tercer PC — la copia ya servida para
+    A es la que C aún no vio; los marcadores del extremo jamás se
+    compactan), fusión LWW por (marca, equipo) con desempate
+    determinista — el MISMO resultado en cualquier réplica, sin orden de
+    llegada — y el perdedor archivado en `sync.conflictos` con ambas
+    filas y COPIADO al otro lado por el pull (idempotente por uuid: el
+    usuario lo ve en SU PC, E.4); el eco muere en la comparación.
+    **Controlobra** por marca de agua sobre `updated_at` con la guarda
+    por `rev` del pin (upsert con ON CONFLICT condicional y pre-lectura
+    para el conteo honesto; `lineas_cert` por la marca de SU
+    certificación, la forma exacta del `cambiosDesde` del original).
+    **Catálogo precons** por diff-pull con los cinco estados espejados de
+    `@suite/sync` — hallazgo documentado: las migraciones del pin NO
+    crean las tablas del catálogo (nacen con la carga de E.5), el canal
+    reporta «sin-base» (42P01) hasta entonces. **Adjuntos**: subida
+    firmada (SHA-1, el algoritmo que la API de Cloudinary exige) y
+    reescritura de la URL como escritura NORMAL — captura activa: la
+    reescritura viaja por el canal de gestión a todo el territorio;
+    idempotente por URL (la segunda corrida sube CERO). Compactación del
+    outbox LOCAL solamente (90 días, conservando la versión más nueva).
+  - `src-tauri/orquestacion/src/{scram,sha1,tls,http}.rs` — **la pila de
+    conexión y criptografía**: SCRAM-SHA-256 (RFC 5802/7677 — Neon
+    autentica por SASL, no en claro) con base64/HMAC/PBKDF2 a mano y
+    vectores NIST/RFC + verificación interopera con hashlib; SHA-1 a mano
+    (FIPS 180-4) SOLO como algoritmo de firma que Cloudinary exige;
+    `rustls` (feature `ring` — aws-lc-rs descartado por cmake) con las
+    raíces Mozilla como **la ÚNICA dependencia externa del crate** (la
+    excepción consciente de ADR-0005: la criptografía VIVA con auditoría
+    continua no se escribe a mano; los algoritmos congelados sí); y el
+    HTTP mínimo (con chunked) para la subida de adjuntos.
+  - `src-tauri/orquestacion/src/protocolo_pg.rs` — **el transporte al
+    extremo remoto**: el flujo TCP/TLS (SSLRequest + apretón rustls),
+    los brazos SASL del handshake con el intercambio SCRAM completo
+    (incluida la verificación de la firma del servidor) y
+    `analizar_dsn_remoto` — el DSN del sync SIN la guarda anti-Neon (el
+    sync ES el «camino propio» que la guarda de ADR-0002 anunciaba), con
+    `sslmode` parseado y TLS siempre verificado.
+  - `src-tauri/orquestacion/src/lib.rs` — **el arranque instala el
+    esquema sync** (paso 2b, tras la semilla: la base del perfil es
+    nuestra runtime — ADR-0004) con camino rápido para arranques
+    repetidos (dos consultas en vez del DDL) y bandera `esquema_sync`
+    para las pruebas que no necesitan base. La restauración del respaldo
+    (D.3) apaga la captura en su transacción: lo restaurado viene del
+    respaldo del propio territorio, no queda «pendiente de sincronizar».
+  - `src-tauri/orquestacion/tests/sync.rs` — **EL CRITERIO, ejecutable
+    (S1–S9)**: dos clústeres efímeros — A con la SUITE REAL arriba (el
+    flujo D.4 completo: usuario de gestión, login, obra, FOTO) y B de
+    territorio remoto. Ida (las escrituras de la suite viajan) · vuelta
+    (la escritura del «otro PC» llega) · conflicto LWW real (gana la
+    marca mayor en AMBOS lados con el perdedor archivado CON SU VALOR en
+    los dos) · recuperación (reescribir al perdedor gana por ser la más
+    nueva) · tombstones bidireccionales · controlobra ida y vuelta ·
+    catálogo · adjuntos (sube UNA vez, la segunda corrida CERO) · y la
+    RED INTERMITENTE: `pg_ctl stop` del clúster B — la corrida falla con
+    diagnóstico, NADA queda a medias, y el rearme converge todo.
+  - Regresión: **101/101** (76 unitarias + 12 suites de integración),
+    clippy 0 avisos, rustfmt limpio. CI: el job `build` suma el paso del
+    criterio (`--test sync`); la higiene vigila los 7 canónicos nuevos.
+
+
 - **PC-F-E.2 (infra Neon del territorio) CERRADA — el criterio verificado
   en DOS planos: la prueba de aceptación de la CI contra un territorio
   recién nacido Y la corrida REAL contra el proyecto Neon
@@ -691,10 +764,10 @@ refleja en la vista «Novedades» de la app (directriz 5 de AGENTS.md).
     (recordatorio de PC-F-A: se activa cuando existe el manifiesto).
 
 ### Planificado (siguientes hitos del Plan Maestro)
-- PC-F-D: resto de la fase — semilla inicial (D.2, decisión del
-  orquestador: arranque vacío o carga desde producción), respaldos por
-  territorio (D.3) y adaptador local de adjuntos (D.4).
-- PC-F-E: sincronización territorial opcional con Neon.
+- PC-F-E: resto de la fase — UI de sincronización (E.4: estado por
+  territorio, cola visible, conflictos con decisión asistida) y catálogo
+  precons + primera carga de datos (E.5, sujeto a aprobación del
+  orquestador).
 - PC-F-F: instaladores NSIS/MSI + auto-actualización + `release.yml`.
 - PC-F-G: endurecimiento y cierre (e2e offline en CI, suite de pruebas del
   pegamento, guía final, ventana de actualización del pin).

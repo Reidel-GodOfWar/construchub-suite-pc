@@ -108,6 +108,12 @@ Quien publique versiones nuevas al Neon del territorio es el operador (por la
 carga inicial de E.5 o por la herramienta de publicación que E.2 documente);
 el diseño no exige nada más de esa pieza.
 
+> **Hallazgo de PC-F-E.3:** las migraciones del pin NO crean las tablas del
+> catálogo (nacen con la carga inicial de E.5). El canal del motor trata el
+> 42P01 (undefined_table) como el estado **sin-base** del contrato — reporta
+> y sigue, sin fallar la corrida. La prueba de aceptación crea el DDL
+> simulando la carga para ejercitar el ciclo completo.
+
 ## 4. Módulo CONTROLOBRA — transaccional LWW
 
 **Qué existe en el pin (verificado):** cada tabla trae `rev BIGINT` y
@@ -186,6 +192,24 @@ runtime.
 > 3. **`sync.adjuntos_pendientes`** (§6) y la resolución por capas del
 >    `equipo` (variable de sesión del motor → valor almacenado de la
 >    instalación; sin identidad, RAISE — fail-closed con mensaje claro).
+
+> **Concreción de PC-F-E.3** (el motor, `src-tauri/orquestacion/src/sync.rs`):
+> dos decisiones de implementación que este diseño deja fijadas:
+>
+> 1. **El PULL es por marca de agua de `seq` POR RÉPLICA y el push por
+>    `drenado`**: con TRES PC por territorio, marcar la copia del extremo
+>    remoto como «drenada» dejaría CIEGO al tercer PC — la copia ya servida
+>    para A es la que C aún no ha visto. Cada réplica guarda SUS marcas de
+>    agua (`pull_outbox_seq`/`pull_tombstones_seq` en `sync.estado`) y tira
+>    por `seq` (monotónico en la fuente); el push empuja lo `drenado=false`
+>    de ESTA réplica. Consecuencia: los marcadores del EXTREMO son la
+>    historia que las demás réplicas aún no han tirado — la compactación del
+>    outbox (ventana de corte) es LOCAL solamente.
+> 2. **La restauración del respaldo (D.3) no es escritura del territorio**:
+>    corre con `SET LOCAL sync.captura='off'` — lo restaurado viene del
+>    respaldo del propio territorio, no queda «pendiente de sincronizar»
+>    (y en una base sin esquema sync la variable es un GUC huérfano que
+>    nadie lee).
 
 ```sql
 -- La forma esquemática (el SQL completo y comentado: sync_esquema.sql)
@@ -433,6 +457,13 @@ Contra el arnés ya probado de D.1–D.4, SIN red verdadera ni Neon real:
   configuración de la prueba) a un servidor local que responde la forma de
   Cloudinary (`secure_url`, `public_id`) → la fila reescrita, idempotente en
   la segunda corrida.
+
+> **Concreción de PC-F-E.3:** esta prueba existe como
+> `src-tauri/orquestacion/tests/sync.rs` (S1–S9, un verificador por viñeta)
+> y corre en la CI (`--test sync`, `--test-threads=1`). La capa TLS +
+> autenticación SASL/SCRAM contra el territorio REAL se verificó aparte con
+> la corrida operativa contra el Neon del territorio (prueba ignorada
+> `neon_real`, credencial por entorno — directriz 2).
 
 ---
 
