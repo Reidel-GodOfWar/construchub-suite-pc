@@ -191,6 +191,7 @@ Estas directrices las fija el propietario del repo y **ninguna se negocia**:
 | [ADR-0002](docs/adr/ADR-0002-runtime-local-fiel.md) | Runtime local fiel: Next.js standalone + PostgreSQL embebido | Aprobada |
 | [ADR-0003](docs/adr/ADR-0003-datos-territoriales.md) | Una base local por territorio; sync opcional a su Neon | Aprobada |
 | [ADR-0004](docs/adr/ADR-0004-fuente-unica-logica.md) | Consumo del monorepo original pineado por SHA | Aprobada |
+| [ADR-0005](docs/adr/ADR-0005-motor-sync-territorial.md) | Motor de sync territorial en la orquestación Rust, con los contratos de `@suite/sync` (dual-primaria LWW; rustls como única dependencia nueva) | Aprobada |
 
 ## 6. Fases e hitos (resumen)
 
