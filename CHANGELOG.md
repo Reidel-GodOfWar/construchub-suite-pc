@@ -8,6 +8,57 @@ refleja en la vista «Novedades» de la app (directriz 5 de AGENTS.md).
 ## [Sin publicar]
 
 ### Agregado
+- **PC-F-D.4 (adaptador local de adjuntos) CERRADA — el criterio de la
+  sección verificado: con red cortada, el alta de obra con foto funciona
+  y el adjunto queda local (flujo real contra la suite del pin: login de
+  gestión → obra → foto, byte a byte). La Fase PC-F-D queda COMPLETA
+  (D.1–D.4, hito M4):**
+  - `overlays/adjuntos-locales/` — **el segundo overlay del repo (el
+    primero que AÑADE archivos al vendor) y el almacén local de
+    adjuntos**: `cloudinary.ts` pasa a ser un DESPACHADOR (el original va
+    íntegro a `cloudinary-remoto.ts`; en modo local delega en
+    `almacen-local.ts` — las 10 rutas del pin que suben/borran adjuntos
+    NO cambian ni una línea: importan las mismas firmas); el adaptador
+    escribe archivos con nombre canónico `<32hex>.<ext>` y URL relativa
+    `/gestion/api/adjuntos/archivo/<nombre>`; el extremo local
+    (`gestion/api/adjuntos/archivo`) sube por multipart con la FORMA de
+    respuesta de Cloudinary (`{secure_url, public_id, bytes}` — los 6
+    formularios de anexos del expediente parsean lo mismo que parseaban)
+    y sirve el archivo con sesión; la librería del cliente
+    (`subida-directa.ts`) SONDEA el modo por HTTP (local → el MISMO XHR
+    con progreso real al endpoint local; web → el flujo firmado del pin,
+    intacto); `validar-url-anexo.ts` acepta la URL local en modo local Y
+    la de Cloudinary SIEMPRE (los respaldos restaurados de producción
+    traen URLs de la nube). Sin `CONSTRUHUB_ADJUNTOS_DIR`, el
+    comportamiento de la PWA no cambia en absoluto.
+  - `sidecar/sidecar.mjs` — **el almacén por territorio**: fija
+    `CONSTRUHUB_ADJUNTOS_DIR = <config>/adjuntos/<territorio>` (el nombre
+    sale de la MISMA URL de la base — el aislamiento de ADR-0003 aplicado
+    a los archivos, igual que la base de datos).
+  - `src-tauri/orquestacion/tests/adjuntos.rs` +
+    `tests/auxiliares/sembrar-usuario-gestion.mjs` — **EL CRITERIO,
+    ejecutable**: siembra del primer usuario de gestión (PIN con la
+    bcryptjs del vendor, INSERT por el prisma del vendor), login legado
+    real (cookie — el servidor del pin verifica el hash), alta de obra,
+    FOTO por multipart → 201 con URL del almacén local (jamás Cloudinary:
+    el artefacto no trae credenciales de la nube), el adjunto SIRVE byte
+    a byte (con decodificación de la codificación por bloques de HTTP que
+    el servidor usa para los binarios), el archivo vive en la carpeta del
+    TERRITORIO de la configuración, y el flujo DIRECTO del cliente
+    (anexos del expediente) verifica su sondeo de modo y su subida con la
+    forma de Cloudinary.
+  - `scripts/build.mjs` — la reversión del vendor suma `git clean -fdq`
+    (este overlay AÑADE archivos: `git checkout` solo no los retira) con
+    la limpieza del resto `.claude/` del entorno del agente; la higiene
+    de la CI vigila el overlay completo (sus plantillas incluidas —
+    primera vez que los overlays son superficie canónica).
+  - La subida OPCIONAL a Cloudinary («solo si el perfil lo pide y hay
+    red») queda documentada como decisión del orquestador
+    (`ESTADO-ACTUAL.md`, pendientes): el modo remoto del pin está íntegro
+    y despachable; las credenciales, si se piden, viven en la config
+    local del usuario.
+
+
 - **PC-F-D.3 (respaldo/restauración por territorio) CERRADA — el criterio
   de la sección verificado: respaldo → restaurar → contar, 5/5 ciclos
   exitosos en pruebas (el patrón F-0.3 del original aplicado a la base

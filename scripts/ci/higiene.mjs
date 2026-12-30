@@ -215,7 +215,9 @@ function validarEstructura() {
   // si faltan) y desde PC-F-D.2 el `protocolo_pg` (el cliente mínimo del
   // protocolo de PostgreSQL, extraído a módulo compartido) y la `semilla`
   // (el administrador inicial del arranque vacío) con SUS pruebas de
-  // aceptación son canónicos también.
+  // aceptación son canónicos también. Desde PC-F-D.4, la prueba de
+  // adjuntos locales (tests/adjuntos.rs) y su auxiliar de siembra del
+  // usuario de gestión (bcrypt del vendor por prisma del vendor).
   const orquestacion = [
     'src-tauri/orquestacion/Cargo.toml', 'src-tauri/orquestacion/src/lib.rs',
     'src-tauri/orquestacion/src/perfiles.rs',
@@ -235,14 +237,39 @@ function validarEstructura() {
     'src-tauri/orquestacion/tests/migraciones.rs',
     'src-tauri/orquestacion/tests/semilla.rs',
     'src-tauri/orquestacion/tests/respaldo.rs',
+    'src-tauri/orquestacion/tests/adjuntos.rs',
     'src-tauri/orquestacion/tests/comun/mod.rs',
     'src-tauri/orquestacion/tests/auxiliares/sidecar-falso.mjs',
+    'src-tauri/orquestacion/tests/auxiliares/sembrar-usuario-gestion.mjs',
     'src-tauri/orquestacion/tests/auxiliares/artefacto-falso/MANIFEST.json',
     'src-tauri/orquestacion/tests/auxiliares/artefacto-falso/standalone/apps/plataforma/package.json',
     'src-tauri/orquestacion/tests/auxiliares/artefacto-falso/standalone/apps/plataforma/server.js',
   ]
   for (const archivo of orquestacion) {
     if (!existsSync(archivo)) problemas.push(`falta el archivo del motor de orquestación: ${archivo}`)
+  }
+
+  // Overlays (ADR-0004 §3, PC-F-D.4): el pegamento de build sobre el vendor
+  // es superficie de PRIMERA CLASE — cada carpeta de overlays/ con su
+  // aplicar.mjs (la regla del índice del build) y SUS plantillas. Un archivo
+  // movido aquí rompe el build del artefacto O el overlay queda a medias
+  // (el aplicar verifica anclas, pero solo si él mismo llegó intacto): la
+  // higiene lo delata en el PRIMER job de la CI, antes de pagar el build.
+  const overlays = [
+    'overlays/README.md',
+    'overlays/plataforma-standalone/README.md',
+    'overlays/plataforma-standalone/aplicar.mjs',
+    'overlays/adjuntos-locales/README.md',
+    'overlays/adjuntos-locales/aplicar.mjs',
+    'overlays/adjuntos-locales/plantillas/plataforma/src/gestion/lib/almacen-local.ts',
+    'overlays/adjuntos-locales/plantillas/plataforma/src/gestion/lib/cloudinary.ts',
+    'overlays/adjuntos-locales/plantillas/plataforma/src/gestion/lib/validar-url-anexo.ts',
+    'overlays/adjuntos-locales/plantillas/plataforma/src/app/gestion/api/adjuntos/archivo/route.ts',
+    'overlays/adjuntos-locales/plantillas/plataforma/src/app/gestion/api/adjuntos/archivo/[nombre]/route.ts',
+    'overlays/adjuntos-locales/plantillas/paquetes/modulo-construchub/src/lib/subida-directa.ts',
+  ]
+  for (const archivo of overlays) {
+    if (!existsSync(archivo)) problemas.push(`falta el archivo del overlay: ${archivo}`)
   }
 
   // Sidecar Node (PC-F-B.4 en adelante): los módulos del runtime local. La

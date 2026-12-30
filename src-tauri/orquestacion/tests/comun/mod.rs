@@ -129,6 +129,71 @@ pub fn pedido_http(
     cabeceras: &[(&str, &str)],
     cuerpo: Option<&str>,
 ) -> Option<RespuestaHttp> {
+    let respuesta = pedido_http_bytes(
+        puerto,
+        metodo,
+        camino,
+        cabeceras,
+        cuerpo.map(|texto| texto.as_bytes().to_vec()),
+    )?;
+    // El cuerpo como texto con pérdida: los pedidos de texto (JSON, HTML)
+    // no pierden nada; los binarios usan la respuesta de la variante.
+    Some(RespuestaHttp {
+        estado: respuesta.estado,
+        cabeceras: respuesta.cabeceras,
+        cuerpo: String::from_utf8_lossy(&respuesta.cuerpo).into_owned(),
+    })
+}
+
+/// La respuesta con el cuerpo como BYTES crudos (PC-F-D.4: los adjuntos
+/// son binarios — subir un JPEG y verificar que lo servido es BYTE A BYTE
+/// lo subido exige la forma cruda, sin la pérdida del texto).
+pub struct RespuestaHttpBytes {
+    /// Código de estado de la primera línea («HTTP/1.1 200 OK» → 200).
+    pub estado: u16,
+    /// Cabeceras tal cual llegaron (una por línea, sin el «\r\n»).
+    pub cabeceras: Vec<String>,
+    /// El cuerpo de la respuesta, bytes crudos.
+    pub cuerpo: Vec<u8>,
+}
+
+/// Decodifica la codificación por BLOQUES de HTTP/1.1 (RFC 9112 §7.1):
+/// «<tamaño-hex>\r\n<tamaño bytes>\r\n…0\r\n\r\n» → los bytes de carga.
+/// POR QUÉ (lección de PC-F-D.4): el servidor del artefacto responde los
+/// ADJUNTOS con «Transfer-Encoding: chunked» (sin Content-Length) — la
+/// WebView lo decodifica sola, el cliente a mano tiene que hacerlo él.
+/// Binaria y segura: el tamaño del bloque se lee ANTES de los bytes, así
+/// un «\r\n» DENTRO del contenido jamás confunde el encuadre. La extensión
+/// de tamaño («;ext=…», rara vez usada) se ignora como manda la RFC.
+fn decodificar_bloques(cru: &[u8]) -> Vec<u8> {
+    let mut cuerpo = Vec::new();
+    let mut pos = 0;
+    while let Some(fin) = cru[pos..].windows(2).position(|v| v == b"\r\n") {
+        let linea = String::from_utf8_lossy(&cru[pos..pos + fin]).into_owned();
+        // El tamaño en hexagonal; «;» separa extensiones que no interesan.
+        let tamaño =
+            usize::from_str_radix(linea.split(';').next().unwrap_or("0").trim(), 16).unwrap_or(0);
+        pos += fin + 2; // salta la línea de tamaño (con su «\r\n»).
+        if tamaño == 0 {
+            break; // bloque final: lo que sigue son remolques, no cuerpo.
+        }
+        let fin_bloque = (pos + tamaño).min(cru.len());
+        cuerpo.extend_from_slice(&cru[pos..fin_bloque]);
+        pos = fin_bloque + 2; // salta el «\r\n» que cierra el bloque.
+    }
+    cuerpo
+}
+
+/// El pedido HTTP con cuerpo BINARIO (multipart con archivos, verificación
+/// de bytes servidos): misma forma que `pedido_http`, el cuerpo es un
+/// arreglo de bytes y la respuesta llega cruda.
+pub fn pedido_http_bytes(
+    puerto: u16,
+    metodo: &str,
+    camino: &str,
+    cabeceras: &[(&str, &str)],
+    cuerpo: Option<Vec<u8>>,
+) -> Option<RespuestaHttpBytes> {
     let mut flujo = TcpStream::connect(("127.0.0.1", puerto)).ok()?;
     flujo.set_read_timeout(Some(Duration::from_secs(10))).ok()?;
     let mut pedido =
@@ -136,24 +201,40 @@ pub fn pedido_http(
     for (clave, valor) in cabeceras {
         pedido.push_str(&format!("{clave}: {valor}\r\n"));
     }
-    if let Some(cuerpo) = cuerpo {
+    if let Some(cuerpo) = &cuerpo {
         pedido.push_str(&format!("Content-Length: {}\r\n", cuerpo.len()));
     }
     pedido.push_str("\r\n");
+    let mut crudo = pedido.into_bytes();
     if let Some(cuerpo) = cuerpo {
-        pedido.push_str(cuerpo);
+        crudo.extend_from_slice(&cuerpo);
     }
-    flujo.write_all(pedido.as_bytes()).ok()?;
-    let mut crudo = String::new();
-    flujo.read_to_string(&mut crudo).ok()?;
+    flujo.write_all(&crudo).ok()?;
+    let mut respuesta = Vec::new();
+    flujo.read_to_end(&mut respuesta).ok()?;
     // Cabeza y cuerpo: el primer «\r\n\r\n» los separa.
-    let (cabeza, cuerpo) = crudo.split_once("\r\n\r\n")?;
+    let corte = respuesta.windows(4).position(|v| v == b"\r\n\r\n")?;
+    let cabeza = String::from_utf8_lossy(&respuesta[..corte]).into_owned();
     let mut lineas = cabeza.split("\r\n");
     let estado = lineas.next()?.split_whitespace().nth(1)?.parse().ok()?;
-    Some(RespuestaHttp {
+    let cabeceras: Vec<String> = lineas.map(|linea| linea.to_string()).collect();
+    // ¿Vino por bloques? El cuerpo crudo trae el ENCUADRE y hay que
+    // decodificarlo (arriba el porqué) — si no, son los bytes finales.
+    let por_bloques = cabeceras.iter().any(|linea| {
+        linea.split_once(':').is_some_and(|(clave, valor)| {
+            clave.trim().eq_ignore_ascii_case("transfer-encoding")
+                && valor.trim().eq_ignore_ascii_case("chunked")
+        })
+    });
+    let cuerpo_final = if por_bloques {
+        decodificar_bloques(&respuesta[corte + 4..])
+    } else {
+        respuesta[corte + 4..].to_vec()
+    };
+    Some(RespuestaHttpBytes {
         estado,
-        cabeceras: lineas.map(|linea| linea.to_string()).collect(),
-        cuerpo: cuerpo.to_string(),
+        cabeceras,
+        cuerpo: cuerpo_final,
     })
 }
 

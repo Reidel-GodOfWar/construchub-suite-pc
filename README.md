@@ -128,8 +128,21 @@ página «Respaldo…» del menú crea, lista y restaura con confirmación de
 dos clics — **el criterio verificado: respaldo → restaurar → contar, 5/5
 ciclos, cada uno restaurando SOBRE el dato del ciclo anterior con conteos
 idénticos tabla por tabla e inicio de sesión con la contraseña aleatoria
-del ciclo (bitácora de la sesión 14)**. Sigue PC-F-D.4 (adaptador local
-de adjuntos) según el
+del ciclo (bitácora de la sesión 14)**. **Los adjuntos viven locales
+(D.4, cierre de la fase): el overlay «adjuntos-locales»** — el segundo
+del repo y el primero que AÑADE archivos al vendor — despacha el almacén
+por modo: en el escritorio, todo adjunto (fotos de obra y anexos de los
+expedientes) va a `adjuntos/<territorio>/` de la configuración del
+usuario (la carpeta la fija el sidecar por perfil, con el mismo
+aislamiento territorial de la base) con URL relativa servida por el
+propio runtime; en la web de producción, el comportamiento del pin
+intacto — **el criterio verificado con el flujo real contra la suite del
+pin: login de gestión → alta de obra → foto con la red fuera del juego,
+el adjunto sube al almacén local, sirve byte a byte y queda en la
+carpeta del territorio; el flujo directo del cliente (anexos del
+expediente) tiene su extremo local con la forma de respuesta de
+Cloudinary (bitácora de la sesión 15)**. Sigue PC-F-E.1 (diseño fino de
+sincronización territorial) según el
 [Plan Maestro](docs/planificacion/Plan-Maestro.md). El puntero vivo de
 «dónde continuar» está en
 [`docs/bitacora/ESTADO-ACTUAL.md`](docs/bitacora/ESTADO-ACTUAL.md).

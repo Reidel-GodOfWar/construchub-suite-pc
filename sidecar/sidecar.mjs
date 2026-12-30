@@ -75,6 +75,23 @@ function urlParaLog(url) {
   }
 }
 
+/**
+ * El nombre del TERRITORIO de una URL de base (PC-F-D.4): la pieza del
+ * camino, saneada a la forma de archivo del almacén de adjuntos
+ * (minúsculas/dígitos/guiones — la MISMA regla que semilla.mjs aplica a
+ * semilla-<base>.json). Null si la URL no trae una base con esa forma:
+ * el almacén de adjuntos no se activa y el artefacto corre en el modo
+ * del pin (Cloudinary) — la decisión es del runtime, no del servidor.
+ */
+function territorioDeUrl(pgUrl) {
+  try {
+    const base = decodeURIComponent(new URL(pgUrl).pathname.replace(/^\//, ''))
+    return /^[a-z0-9_-]{1,63}$/.test(base) ? base : null
+  } catch {
+    return null
+  }
+}
+
 /** Analiza los argumentos del CLI. Devuelve {opciones, errores}. */
 function analizarArgumentos(argv) {
   const opciones = {}
@@ -181,6 +198,12 @@ export async function arrancarSidecar({
   //    por el entorno del proceso — nunca por la línea de comandos.
   const puertoElegido = puerto ?? (await puertoLibre())
   const url = `http://127.0.0.1:${puertoElegido}`
+  // El almacén local de adjuntos del TERRITORIO (PC-F-D.4): la carpeta de la
+  // configuración del usuario, aislada por perfil como la base de datos
+  // (ADR-0003 — el nombre del territorio sale de la MISMA URL que la base).
+  // Sin esta variable, el overlay «adjuntos-locales» del artefacto delega en
+  // Cloudinary tal cual el pin (el modo de la web de producción).
+  const territorioAdjuntos = territorioDeUrl(pgUrl)
   const entorno = {
     ...process.env,
     PORT: String(puertoElegido),
@@ -189,7 +212,13 @@ export async function arrancarSidecar({
     JWT_SECRET: secretos.jwt_secret,
     BETTER_AUTH_SECRET: secretos.better_auth_secret,
     BETTER_AUTH_URL: url, // coherente con el puerto de esta corrida
+    CONSTRUHUB_ADJUNTOS_DIR: territorioAdjuntos
+      ? join(dirConfig, 'adjuntos', territorioAdjuntos)
+      : undefined, // URL sin base legible: sin almacén (el modo del pin)
   }
+  // undefined JAMÁS viaja al hijo (spawn con undefined lo omite, pero la
+  // forma explícita es la que no depende del runtime): se retira.
+  if (!territorioAdjuntos) delete entorno.CONSTRUHUB_ADJUNTOS_DIR
   alLog(`· base local: ${urlParaLog(pgUrl)}`)
   alLog(`· arrancando el servidor del artefacto en ${url} …`)
 

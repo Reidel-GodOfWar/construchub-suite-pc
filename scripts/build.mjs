@@ -76,6 +76,19 @@ const DESTINO = join(RAIZ, 'dist', `plataforma-standalone-${SHA12}`)
 /** Saltar `pnpm install` (iteración local: el vendor ya está instalado). */
 const SIN_INSTALAR = process.argv.includes('--sin-instalar')
 
+// ---------- higiene del entorno de los hijos -----------------------------------
+
+// El arnés del agente marca su entorno con variables CLAUDE* y el
+// postinstall de prisma (generate) instala «habilidades» en .claude/
+// del proyecto al verlas — un resto IGNORADO por el original que
+// sobrevive a la reversión (clean respeta los gitignored) y enloda la
+// verificación de pristinidad SOLO en el entorno del agente (la CI no
+// ve estas variables). El build del vendor no tiene negocio viendo la
+// marca del arnés: se retira del entorno que heredan TODOS los hijos.
+for (const clave of Object.keys(process.env)) {
+  if (clave.startsWith('CLAUDE')) delete process.env[clave]
+}
+
 // ---------- utilidades --------------------------------------------------------
 
 /**
@@ -279,12 +292,23 @@ console.log('  · MANIFEST.json escrito (SHA completo del pin + overlays aplicad
 // ---------- 7. reversión del vendor -------------------------------------------
 
 console.log('\n— reversión: devolviendo el vendor al SHA del pin —')
-// git checkout -- . revierte los archivos rastreados (los overlays); los
-// productos del build (node_modules, .next, src/generated) están gitignored
-// del ORIGINAL, así que el árbol rastreado vuelve exactamente al pin. Solo
-// operaciones locales sobre el clon .vendor (ADR-0004 §2: solo-lectura).
+// git checkout -- . revierte los archivos rastreados (los overlays que
+// MODIFICAN archivos del pin); git clean -fdq retira los que los overlays
+// AÑADIERON (nuevos módulos y rutas — PC-F-D.4 trajo los primeros) y
+// cualquier otro resto no rastreado. Los productos del build (node_modules,
+// .next, src/generated) están gitignored del ORIGINAL: clean SIN -x no los
+// toca — el árbol vuelve exactamente al pin. Misma forma de revertir que
+// usa scripts/vendor.mjs al re-sincronizar (Caso B); solo operaciones
+// locales sobre el clon .vendor (ADR-0004 §2: solo-lectura).
 try {
   execFileSync('git', ['checkout', '--', '.'], { cwd: VENDOR, stdio: 'inherit' })
+  execFileSync('git', ['clean', '-fdq'], { cwd: VENDOR, stdio: 'inherit' })
+  // El único resto IGNORADO que puede quedar es el .claude/ del arnés
+  // del agente (creado por builds anteriores a la limpieza del entorno
+  // de arriba — la CI jamás lo ve): se retira a mano para que la
+  // verificación de pristinidad mida el árbol, no el entorno.
+  const restoClaude = join(VENDOR, '.claude')
+  if (existsSync(restoClaude)) rmSync(restoClaude, { recursive: true, force: true })
   const porcelana = execFileSync('git', ['status', '--porcelain'], { cwd: VENDOR, encoding: 'utf8' }).trim()
   const sha = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: VENDOR, encoding: 'utf8' }).trim()
   if (porcelana !== '' || sha !== PIN.sha) {
@@ -293,7 +317,7 @@ try {
   }
   console.log(`  · árbol rastreado prístino y HEAD == pin: ${sha}`)
 } catch {
-  console.error('  ✗ falló la reversión del vendor (git checkout/status/rev-parse)')
+  console.error('  ✗ falló la reversión del vendor (git checkout/clean/status/rev-parse)')
   process.exit(1)
 }
 

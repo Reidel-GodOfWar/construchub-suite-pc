@@ -112,6 +112,23 @@
 # del propio protocolo del motor (la línea de binarios pineada de PG no
 # trae pg_dump) con SHA-256 (FIPS 180-4, vectores de NIST en la unitaria).
 #
+# Desde PC-F-D.4 (adaptador local de adjuntos), el job `build` suma la
+# prueba del CRITERIO de la sección (tests/adjuntos.rs): con el artefacto
+# CONSTRUIDO CON EL OVERLAY «adjuntos-locales» (el build lo aplica y lo
+# asienta en su MANIFEST — la prueba lo verifica antes de empezar), el
+# FLUJO REAL del usuario funciona sin tocar la nube: siembra del primer
+# usuario de gestión (el PIN con el bcrypt del vendor, INSERT por el
+# prisma del vendor — el auxiliar de la prueba) → LOGIN legado (cookie) →
+# ALTA DE OBRA → FOTO por multipart → la URL es la RELATIVA del almacén
+# local (jamás Cloudinary: el artefacto no trae credenciales de la nube,
+# el modo remoto habría reventado) → el adjunto SIRVE byte a byte (con
+# decodificación de la codificación por bloques de HTTP, que el servidor
+# del artefacto usa para los binarios) → el archivo vive en la carpeta del
+# TERRITORIO de la configuración (CONSTRUHUB_ADJUNTOS_DIR, fijado por el
+# sidecar) → y el FLUJO DIRECTO del cliente (los 6 formularios de anexos
+# del expediente) tiene su extremo local: sondeo de modo + subida con la
+# FORMA de Cloudinary ({secure_url, public_id, bytes}).
+#
 # El plan maestro agrega jobs por fase: en PC-F-F se suma el empaquetado
 # (release.yml). Cada adición se hace por PR con su sección del plan.
 #
@@ -283,6 +300,19 @@ jobs:
       # con SHA-256 — pg_dump no existe en la línea pineada de PG.
       - name: Respaldo y restauración — respaldo → restaurar → contar, 5/5 ciclos (criterio PC-F-D.3)
         run: cargo test -p construchub-orquestacion --test respaldo -- --nocapture --test-threads=1
+        working-directory: src-tauri
+      # PC-F-D.4 (criterio de aceptación): con el artefacto construido CON
+      # el overlay «adjuntos-locales» (verificado contra su MANIFEST), el
+      # flujo real del usuario SIN red: siembra del usuario de gestión
+      # (bcrypt del vendor por el auxiliar) → login legado → alta de obra →
+      # foto por multipart → URL RELATIVA del almacén local (jamás
+      # Cloudinary) → servida byte a byte (con decodificación de bloques de
+      # HTTP) → archivo en la carpeta del territorio de la configuración →
+      # y el flujo directo del cliente (anexos del expediente) con su
+      # sondeo de modo y la subida con la FORMA de Cloudinary. El sidecar
+      # fija CONSTRUHUB_ADJUNTOS_DIR: adjuntos locales por territorio.
+      - name: Adjuntos locales — alta de obra con foto sin red, byte a byte (criterio PC-F-D.4)
+        run: cargo test -p construchub-orquestacion --test adjuntos -- --nocapture --test-threads=1
         working-directory: src-tauri
 
   # PC-F-C.1 (criterio de aceptación): la cáscara Rust pasa el formato y los
