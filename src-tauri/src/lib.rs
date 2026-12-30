@@ -435,7 +435,11 @@ fn lanzar_arranque(
             return;
         };
         let mut configuracion = Configuracion::nueva(&raiz, &pg_url);
-        configuracion.config_dir = Some(dir_config);
+        // El clon NO es capricho: la configuración toma su copia y el hilo
+        // conserva la propia para leer la semilla del territorio tras
+        // SIDECAR_LISTO (PC-F-D.2) — sin él, el move deja el préstamo
+        // posterior sin valor (E0382, cobrado por la CI de la cáscara).
+        configuracion.config_dir = Some(dir_config.clone());
         match arrancar(&configuracion, &cancelacion) {
             Ok(manejable) => {
                 // El contrato cumplido: la suite YA sirve en esta URL (el
