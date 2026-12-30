@@ -318,20 +318,18 @@ pub struct CredencialesVista {
 /// del motor (`semilla::leer`) con la URL del perfil ACTIVO leída del
 /// disco — la página no sabe de URLs, sabe del territorio que sirve.
 #[tauri::command]
-pub fn semilla_leer(
-    vista: WebviewWindow,
-) -> Result<Option<CredencialesVista>, String> {
+pub fn semilla_leer(vista: WebviewWindow) -> Result<Option<CredencialesVista>, String> {
     pagina_local(&vista)?;
     let dir = dir_config_del_usuario().map_err(|fallo| fallo.to_string())?;
     let Some(url) = url_base_activa(&dir).map_err(|fallo| fallo.to_string())? else {
         return Ok(None); // sin perfil activo no hay semilla que mostrar
     };
-    Ok(construchub_orquestacion::semilla::leer(&dir, &url).map(
-        |credenciales| CredencialesVista {
+    Ok(
+        construchub_orquestacion::semilla::leer(&dir, &url).map(|credenciales| CredencialesVista {
             correo: credenciales.correo,
             contrasena: credenciales.contrasena,
-        },
-    ))
+        }),
+    )
 }
 
 /// Marca las credenciales del territorio ACTIVO como ENTREGADAS (el botón
@@ -369,8 +367,7 @@ pub fn runtime_navegar(vista: WebviewWindow, manejador: AppHandle) -> Result<(),
     };
     let Some(url) = url else {
         return Err(
-            "no hay runtime vivo — la página de territorios o el asistente saben arrancarlo"
-                .into(),
+            "no hay runtime vivo — la página de territorios o el asistente saben arrancarlo".into(),
         );
     };
     let destino = Url::parse(&url).map_err(|fallo| fallo.to_string())?;

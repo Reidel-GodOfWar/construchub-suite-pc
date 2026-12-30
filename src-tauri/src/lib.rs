@@ -446,11 +446,9 @@ fn lanzar_arranque(
                 // sembró al administrador, o un cierre antes de entrar), la
                 // página de credenciales va PRIMERO — el usuario copia su
                 // acceso y entra; si no, directo a la suite como siempre.
-                let semilla_pendiente = construchub_orquestacion::semilla::leer(
-                    &dir_config,
-                    &pg_url,
-                )
-                .is_some_and(|credenciales| !credenciales.mostrada);
+                let semilla_pendiente =
+                    construchub_orquestacion::semilla::leer(&dir_config, &pg_url)
+                        .is_some_and(|credenciales| !credenciales.mostrada);
                 if semilla_pendiente {
                     eprintln!(
                         "· cáscara: credenciales iniciales pendientes — WebView en la página \
