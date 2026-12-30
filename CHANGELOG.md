@@ -8,6 +8,78 @@ refleja en la vista «Novedades» de la app (directriz 5 de AGENTS.md).
 ## [Sin publicar]
 
 ### Agregado
+- **PC-F-D.2 (semilla inicial del territorio) CERRADA — la decisión era del
+  orquestador y quedó tomada: ARRANQUE VACÍO (opción a). La base de cada
+  territorio nace con las migraciones del original y SIN dato de producción
+  alguno; los datos reales llegarán por la sincronización territorial
+  (PC-F-E). La opción elegida ejecuta y se verifica con conteos:**
+  - `src-tauri/orquestacion/src/semilla.rs` — **el paso de la secuencia que
+    siembra al ADMINISTRADOR inicial si la base del territorio está vacía**
+    (capa de pegamento, sin tocar el original): cuenta los usuarios de la
+    MISMA tabla que Better Auth lee (`plataforma_user`); si ya hay
+    (segundo arranque, base restaurada…), no se siembra NADA — la
+    idempotencia se decide contra la verdad de la base, no contra un
+    marcador (la lección de D.1); si está vacía, llama al generador
+    (`node sidecar/semilla.mjs --generar`) y ejecuta los INSERT del usuario
+    y su cuenta credential EN TRANSACCIÓN por el cliente mínimo del
+    protocolo (or quedan los dos o ninguno), con la MISMA forma que siembra
+    el e2e del original (`e2e/seed.ts`: rol ADMIN + providerId
+    «credential») y re-verificación con CONTEOS (1 usuario + 1 cuenta —
+    la línea del registro es la evidencia del criterio). La entrega al
+    usuario es POR PANTALLA (como fijó la decisión): la cáscara, tras
+    SIDECAR_LISTO, mira el flag `mostrada` del registro local y abre la
+    página de credenciales; el botón «Entrar a la suite» la marca.
+  - `sidecar/semilla.mjs` — **el generador de credenciales** (Node: la
+    aleatoriedad criptográfica y el scrypt de Better Auth viven de serie en
+    el motor del sidecar — ADR-0002): contraseña legible de 4 grupos de 4
+    caracteres de un alfabeto sin ambiguos (≈79 bits), hash en el formato
+    EXACTO del better-auth del pin (1.7.30 → `@better-auth/utils` 0.5.2:
+    scrypt N=16384 r=16 p=1 dkLen=64, password normalizada NFKC, salt hex
+    de 16 bytes, «salt:clave» en hex) y el registro local por territorio
+    `semilla-<base>.json` (correo + contraseña + flag `mostrada`) con
+    escritura atómica y permisos de solo-lectura del usuario (0600) — el
+    MISMO patrón de secretos.json y perfiles.json. La contraseña NO viaja
+    por stdout (contrato de UNA línea JSON con correo/nombre/hash/ids) ni
+    jamás al registro del arranque (directriz 2).
+  - `src-tauri/orquestacion/src/protocolo_pg.rs` — **el cliente mínimo del
+    protocolo de PostgreSQL, extraído de migraciones a módulo compartido**
+    (dos consumidores desde hoy — migraciones y semilla; el tercero será el
+    respaldo de D.3): mismo código probado de D.1, ahora con el
+    entrecomillado de LITERALES para los INSERT. Cero dependencias nuevas:
+    el crate del motor sigue std puro.
+  - `src-tauri/orquestacion/tests/semilla.rs` — **el criterio de la
+    sección, ejecutable**: V1 el primer arranque siembra con CONTEOS en el
+    registro; V2 la prueba INICIA SESIÓN contra la suite real del pin con
+    las credenciales sembradas (POST /api/auth/sign-in/email → 200 +
+    cookie; get-session resuelve; /panel saluda al «Administrador») — la
+    demostración de punta a punta de que el hash replica el formato del
+    pin: si no lo replicara, el ingreso fallaría; V3 el segundo arranque no
+    siembra nada (la base ya tenía usuarios: 1) y las credenciales del
+    usuario se CONSERVAN (no se regeneran); V4 salud 200 y cierre limpio
+    (código 0) en ambos arranques; V5 directriz 2: la contraseña barrida
+    del registro de ambos arranques — vive solo en el archivo 0600.
+    (Nueva ayuda `pedido_http` en tests/comun: HTTP a mano con cookies,
+    std puro.)
+  - `src-tauri/paginas/credenciales/` — **la página de la entrega por
+    pantalla** (HTML+CSS+JS estáticos, CSP 'self', español de Cuba): pinta
+    correo y contraseña con botones de copiado (portapapeles local con
+    repliegue a selección manual), explica dónde vive el archivo y su
+    permiso, y su botón «Entrar a la suite» marca la entrega
+    (`semilla_mostrada`) y navega al runtime (`runtime_navegar`).
+  - Cáscara: comandos IPC nuevos `semilla_leer` / `semilla_mostrada` /
+    `runtime_navegar` (con la MISMA guarda de origen local que sus hermanos:
+    la suite servida en 127.0.0.1 no los puede invocar), el fallo del motor
+    `Fallo::Semilla` con su `Display` y su mapeo a la página general de
+    arranque (C.4), y la secuencia del arranque con el paso nuevo: PG →
+    base del territorio (D.1) → **semilla (D.2)** → sidecar →
+    SIDECAR_LISTO — con la página de credenciales ANTES que la suite
+    cuando hay entrega pendiente.
+  - CI: el job `build` suma el paso «Semilla inicial — arranque vacío,
+    admin sembrado e ingreso verificado con conteos (criterio PC-F-D.2)»
+    (`--test semilla`); la higiene suma los archivos canónicos nuevos
+    (módulos del motor, generador, página de credenciales y la prueba) y
+    ahora vigila también los módulos del sidecar.
+
 - **PC-F-D.1 (primer arranque por perfil con migraciones idempotentes)
   CERRADA — el criterio de la sección verificado: el segundo arranque no
   re-aplica nada; bitácora con evidencia:**

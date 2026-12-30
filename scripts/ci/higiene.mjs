@@ -188,6 +188,9 @@ function validarEstructura() {
     'src-tauri/paginas/comun/fallo.css', 'src-tauri/paginas/comun/fallo.js',
     'src-tauri/paginas/novedades/index.html', 'src-tauri/paginas/novedades/novedades.css',
     'src-tauri/paginas/novedades/novedades.js',
+    'src-tauri/paginas/credenciales/index.html',
+    'src-tauri/paginas/credenciales/credenciales.css',
+    'src-tauri/paginas/credenciales/credenciales.js',
     'src-tauri/paginas/fallo-arranque/index.html',
     'src-tauri/paginas/fallo-base/index.html',
     'src-tauri/paginas/fallo-perfiles/index.html',
@@ -200,12 +203,14 @@ function validarEstructura() {
   }
 
   // Motor de orquestación (PC-F-C.2): crate puro (std, sin la cáscara) con
-  // la secuencia PG → base del territorio → migraciones → sidecar →
-  // SIDECAR_LISTO y SUS pruebas de aceptación — la higiene las vigila igual
-  // que el resto de la cáscara: un fixture movido rompe la prueba de
-  // contrato, mejor verlo aquí. Desde PC-F-D.1 el módulo `migraciones`
-  // (crear la base del territorio si falta + migraciones solo si faltan,
-  // con su cliente mínimo del protocolo de PostgreSQL) y su prueba de
+  // la secuencia PG → base del territorio → migraciones → semilla →
+  // sidecar → SIDECAR_LISTO y SUS pruebas de aceptación — la higiene las
+  // vigila igual que el resto de la cáscara: un fixture movido rompe la
+  // prueba de contrato, mejor verlo aquí. Desde PC-F-D.1 el módulo
+  // `migraciones` (crear la base del territorio si falta + migraciones solo
+  // si faltan) y desde PC-F-D.2 el `protocolo_pg` (el cliente mínimo del
+  // protocolo de PostgreSQL, extraído a módulo compartido) y la `semilla`
+  // (el administrador inicial del arranque vacío) con SUS pruebas de
   // aceptación son canónicos también.
   const orquestacion = [
     'src-tauri/orquestacion/Cargo.toml', 'src-tauri/orquestacion/src/lib.rs',
@@ -213,6 +218,8 @@ function validarEstructura() {
     'src-tauri/orquestacion/src/diagnostico.rs',
     'src-tauri/orquestacion/src/novedades.rs',
     'src-tauri/orquestacion/src/migraciones.rs',
+    'src-tauri/orquestacion/src/protocolo_pg.rs',
+    'src-tauri/orquestacion/src/semilla.rs',
     'src-tauri/orquestacion/tests/contrato-sidecar.rs',
     'src-tauri/orquestacion/tests/ciclo-vida.rs',
     'src-tauri/orquestacion/tests/perfiles.rs',
@@ -220,6 +227,7 @@ function validarEstructura() {
     'src-tauri/orquestacion/tests/diagnostico.rs',
     'src-tauri/orquestacion/tests/novedades.rs',
     'src-tauri/orquestacion/tests/migraciones.rs',
+    'src-tauri/orquestacion/tests/semilla.rs',
     'src-tauri/orquestacion/tests/comun/mod.rs',
     'src-tauri/orquestacion/tests/auxiliares/sidecar-falso.mjs',
     'src-tauri/orquestacion/tests/auxiliares/artefacto-falso/MANIFEST.json',
@@ -228,6 +236,15 @@ function validarEstructura() {
   ]
   for (const archivo of orquestacion) {
     if (!existsSync(archivo)) problemas.push(`falta el archivo del motor de orquestación: ${archivo}`)
+  }
+
+  // Sidecar Node (PC-F-B.4 en adelante): los módulos del runtime local. La
+  // higiene vigila los que las fases fueron sumando — desde PC-F-D.2 el
+  // generador de la semilla (semilla.mjs: credenciales del administrador
+  // inicial del arranque vacío, con su registro local por territorio).
+  const sidecar = ['sidecar/sidecar.mjs', 'sidecar/configuracion.mjs', 'sidecar/artefacto.mjs', 'sidecar/servidor.mjs', 'sidecar/salud.mjs', 'sidecar/prueba-aceptacion.mjs', 'sidecar/semilla.mjs']
+  for (const archivo of sidecar) {
+    if (!existsSync(archivo)) problemas.push(`falta el archivo del sidecar: ${archivo}`)
   }
 
   // PG embebido (PC-F-B.3): el pegamento que materializa los binarios pineados

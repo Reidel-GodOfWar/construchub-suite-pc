@@ -119,13 +119,14 @@ pub fn pagina_de_fallo(fallo: &Fallo) -> Option<PaginaEstado> {
         // runtime se conmuta — la cáscara ya está saliendo de ahí.
         Fallo::Cancelado => None,
         // El resto (sidecar muerto antes del listo, tope agotado, migraciones,
-        // preparación de la base del territorio, URL inválida, configuración)
-        // compone la página general de arranque con el diagnóstico del motor
-        // tal cual.
+        // preparación de la base del territorio, semilla del usuario inicial,
+        // URL inválida, configuración) compone la página general de arranque
+        // con el diagnóstico del motor tal cual.
         Fallo::Sidecar { .. }
         | Fallo::TopeArranque { .. }
         | Fallo::Migraciones { .. }
         | Fallo::PreparacionBase { .. }
+        | Fallo::Semilla { .. }
         | Fallo::UrlInvalida { .. }
         | Fallo::Configuracion(_) => Some(PaginaEstado::ArranqueFallido),
     }

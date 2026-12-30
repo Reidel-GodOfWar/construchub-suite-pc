@@ -435,13 +435,31 @@ fn lanzar_arranque(
             return;
         };
         let mut configuracion = Configuracion::nueva(&raiz, &pg_url);
-        configuracion.config_dir = Some(dir_config);
+        // El clon NO es capricho: la configuración toma su copia y el hilo
+        // conserva la propia para leer la semilla del territorio tras
+        // SIDECAR_LISTO (PC-F-D.2) — sin él, el move deja el préstamo
+        // posterior sin valor (E0382, cobrado por la CI de la cáscara).
+        configuracion.config_dir = Some(dir_config.clone());
         match arrancar(&configuracion, &cancelacion) {
             Ok(manejable) => {
                 // El contrato cumplido: la suite YA sirve en esta URL (el
                 // sidecar solo emite SIDECAR_LISTO tras su guarda de salud).
                 let url = manejable.url().to_string();
-                if let Some(ventana) = manejador.get_webview_window("principal") {
+                // PC-F-D.2 (entrega por pantalla): si ESTE territorio tiene
+                // credenciales iniciales sin entregar (primer arranque que
+                // sembró al administrador, o un cierre antes de entrar), la
+                // página de credenciales va PRIMERO — el usuario copia su
+                // acceso y entra; si no, directo a la suite como siempre.
+                let semilla_pendiente =
+                    construchub_orquestacion::semilla::leer(&dir_config, &pg_url)
+                        .is_some_and(|credenciales| !credenciales.mostrada);
+                if semilla_pendiente {
+                    eprintln!(
+                        "· cáscara: credenciales iniciales pendientes — WebView en la página \
+                         de credenciales (PC-F-D.2)"
+                    );
+                    navegar_local(&manejador, "/credenciales/index.html");
+                } else if let Some(ventana) = manejador.get_webview_window("principal") {
                     // Los dos errores posibles (URL malformada — ya validada por
                     // el motor — y fallo de navegación) se aplanan a String para
                     // un solo diagnóstico en español del intento completo.
@@ -607,11 +625,14 @@ fn armar_vigia_muerte(manejador: AppHandle, cancelacion: Cancelacion, territorio
 pub fn run() {
     let aplicacion = tauri::Builder::default()
         // Los comandos IPC de las páginas locales (asistente, territorios,
-        // páginas de estado y novedades): perfiles_listar / perfiles_alta /
-        // perfiles_activar / runtime_conmutar / runtime_url (PC-F-C.3),
-        // diagnostico_leer (PC-F-C.4 — las páginas de estado leen el
-        // diagnóstico guardado por la cáscara al fallar) y novedades_leer
-        // (PC-F-C.5 — la vista «Novedades» lee el CHANGELOG del binario).
+        // páginas de estado, novedades y credenciales): perfiles_listar /
+        // perfiles_alta / perfiles_activar / runtime_conmutar / runtime_url
+        // (PC-F-C.3), diagnostico_leer (PC-F-C.4 — las páginas de estado
+        // leen el diagnóstico guardado por la cáscara al fallar),
+        // novedades_leer (PC-F-C.5 — la vista «Novedades» lee el CHANGELOG
+        // del binario) y semilla_leer / semilla_mostrada / runtime_navegar
+        // (PC-F-D.2 — la entrega por pantalla de las credenciales iniciales
+        // del territorio y la entrada a la suite tras copiarlas).
         .invoke_handler(tauri::generate_handler![
             comandos::perfiles_listar,
             comandos::perfiles_alta,
@@ -620,6 +641,9 @@ pub fn run() {
             comandos::runtime_url,
             comandos::diagnostico_leer,
             comandos::novedades_leer,
+            comandos::semilla_leer,
+            comandos::semilla_mostrada,
+            comandos::runtime_navegar,
         ])
         .setup(|app| {
             // Estado del arranque ANTES de la conmutación inicial: sus hilos

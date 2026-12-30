@@ -87,6 +87,19 @@
 # Las líneas del registro de cada arranque quedan como evidencia en el log
 # del job — el conteo exacto N/N sale de contar las migraciones del vendor.
 #
+# Desde PC-F-D.2 (semilla inicial — ARRANQUE VACÍO, decisión del
+# orquestador), el job `build` suma la prueba del CRITERIO de la sección
+# (tests/semilla.rs): el primer arranque del territorio SIEMBRA al
+# administrador inicial (la línea del registro trae los CONTEOS: 1 usuario
+# admin + 1 cuenta credential) y la prueba INICIA SESIÓN con esas
+# credenciales contra la suite real del pin — la demostración de punta a
+# punta de que el hash de la semilla replica el formato del better-auth del
+# pin (scrypt N=16384 r=16 p=1, «salt:clave» en hex); el SEGUNDO arranque
+# no siembra NADA (la base ya tenía usuarios: 1) y las credenciales del
+# usuario se conservan. Directriz 2 verificada: la contraseña vive solo en
+# el registro local del usuario (semilla-<base>.json, 0600), jamás en el
+# registro del arranque.
+#
 # El plan maestro agrega jobs por fase: en PC-F-F se suma el empaquetado
 # (release.yml). Cada adición se hace por PR con su sección del plan.
 #
@@ -237,6 +250,16 @@ jobs:
       # runner y el pnpm que el build instaló.
       - name: Primer arranque por perfil — el segundo no re-aplica nada (criterio PC-F-D.1)
         run: cargo test -p construchub-orquestacion --test migraciones -- --nocapture --test-threads=1
+        working-directory: src-tauri
+      # PC-F-D.2 (criterio de aceptación): la semilla del ARRANQUE VACÍO —
+      # el primer arranque del territorio siembra al administrador inicial
+      # (conteos: 1 usuario + 1 cuenta credential) y la prueba INICIA
+      # SESIÓN con esas credenciales contra la suite real del pin (el hash
+      # del better-auth del pin, demostrado de punta a punta); el segundo
+      # arranque no siembra nada y conserva las credenciales. La contraseña
+      # vive solo en el registro local del usuario (directriz 2).
+      - name: Semilla inicial — arranque vacío, admin sembrado e ingreso verificado con conteos (criterio PC-F-D.2)
+        run: cargo test -p construchub-orquestacion --test semilla -- --nocapture --test-threads=1
         working-directory: src-tauri
 
   # PC-F-C.1 (criterio de aceptación): la cáscara Rust pasa el formato y los

@@ -88,6 +88,21 @@ pub mod novedades;
 // dueño único de las migraciones (ADR-0004).
 mod migraciones;
 
+// PC-F-D.1 (extracción de PC-F-D.2): el cliente mínimo del protocolo de
+// PostgreSQL (std puro) que nació dentro de migraciones y que comparten los
+// pasos que hablan con la base sin prisma — migraciones (CREATE DATABASE +
+// _prisma_migrations) y semilla (COUNT + INSERT). PRIVADO al motor: es
+// implementación de los pasos, no superficie de la cáscara.
+mod protocolo_pg;
+
+// PC-F-D.2: semilla inicial del territorio (arranque vacío, decisión del
+// orquestador). El PASO de la secuencia (contar usuarios → generar
+// credenciales → INSERT en transacción) es privado como el de migraciones;
+// `leer`/`marcar_mostrada` y `CredencialesIniciales` son PÚBLICOS porque la
+// CÁSCARA los consume: decide si abrir la página de credenciales tras
+// SIDECAR_LISTO y su botón «Entrar a la suite» marca la entrega.
+pub mod semilla;
+
 // ---------- utilidades de concurrencia ----------------------------------------
 
 /// Tipo de la orden externa de cancelación (la usa la cáscara cuando el
@@ -298,6 +313,11 @@ pub struct Configuracion {
     /// del vendor SOLO si falta alguna — producto: true desde PC-F-D.1;
     /// las pruebas del contrato la apagan — validan la línea SIDECAR_LISTO).
     pub migraciones: bool,
+    /// ¿Sembrar el usuario inicial si la base está vacía? (PC-F-D.2,
+    /// arranque vacío del orquestador: contar → generar credenciales →
+    /// INSERT en transacción. Producto: true; las pruebas del contrato la
+    /// apagan junto a `migraciones` — sin base no hay nada que sembrar).
+    pub semilla: bool,
     /// Proceso que hace de sidecar (producto: DelRepositorio).
     pub proceso_sidecar: ProcesoSidecar,
     /// Variables de entorno EXTRA del proceso sidecar (se suman a las
@@ -330,6 +350,7 @@ impl Configuracion {
             config_dir: None,
             guarda_pg: true,
             migraciones: true,
+            semilla: true,
             proceso_sidecar: ProcesoSidecar::DelRepositorio,
             entorno_extra: Vec::new(),
             tope_pg: Duration::from_secs(30),
@@ -370,6 +391,14 @@ pub enum Fallo {
     PreparacionBase {
         /// Qué paso falló y por qué (ya sin secretos: lo capturado pasa por
         /// el filtro del motor antes de llegar aquí).
+        detalle: String,
+    },
+    /// La semilla del usuario inicial falló (PC-F-D.2): contar los usuarios
+    /// de la base, generar las credenciales o insertar el administrador.
+    /// Sin secretos en el detalle (directriz 2) — el HECHO, no los valores.
+    Semilla {
+        /// Qué paso falló y por qué (el generador no imprime secretos y lo
+        /// capturado pasa por el filtro del motor).
         detalle: String,
     },
     /// El sidecar murió antes de emitir SIDECAR_LISTO (código 1 de fallo de
@@ -423,6 +452,11 @@ impl std::fmt::Display for Fallo {
                 destino,
                 "la base de datos del territorio no pudo prepararse (crearla o dejar sus migraciones \
                  al día): {detalle}"
+            ),
+            Fallo::Semilla { detalle } => write!(
+                destino,
+                "la semilla del usuario inicial no pudo prepararse (contar, generar credenciales o \
+                 insertar el administrador): {detalle}"
             ),
             Fallo::Sidecar { codigo, registro } => write!(
                 destino,
@@ -763,6 +797,14 @@ pub fn arrancar(cfg: &Configuracion, cancelacion: &Cancelacion) -> Result<Maneja
     if cfg.migraciones {
         migraciones::preparar(cfg, cancelacion, &registro)?;
     }
+    // 2½. Semilla inicial (PC-F-D.2, arranque vacío): si la base del
+    //     territorio quedó SIN usuarios (primer arranque del perfil), se
+    //     siembra el administrador inicial con credenciales frescas en la
+    //     configuración local; si ya hay vida, no se toca nada (saltable
+    //     solo en pruebas del contrato, junto a las migraciones).
+    if cfg.semilla {
+        semilla::preparar(cfg, cancelacion, &registro)?;
+    }
     if cancelacion.load(Ordering::Relaxed) {
         return Err(Fallo::Cancelado);
     }
@@ -1074,14 +1116,17 @@ mod pruebas {
             Err(Fallo::Configuracion(mensaje)) => assert!(mensaje.contains("neon.tech")),
             otro => panic!("esperaba Configuracion por guarda anti-Neon, llegó: {otro:?}"),
         }
-        // Sidecar ausente: con las guardas de PG y migraciones apagadas, la
-        // secuencia llega al lanzamiento y falla con la ruta que no existe.
+        // Sidecar ausente: con las guardas de PG, migraciones y semilla
+        // apagadas (la semilla desde PC-F-D.2 es paso de la secuencia y
+        // hablaría con la base), la secuencia llega al lanzamiento y falla
+        // con la ruta que no existe.
         let mut cfg = Configuracion::nueva(
             "/directorio/que/no/existe",
             "postgresql://u@127.0.0.1:5432/x",
         );
         cfg.guarda_pg = false;
         cfg.migraciones = false;
+        cfg.semilla = false;
         match arrancar(&cfg, &cancelacion_nueva()) {
             Err(Fallo::Configuracion(mensaje)) => assert!(mensaje.contains("sidecar")),
             otro => panic!("esperaba Configuracion por sidecar ausente, llegó: {otro:?}"),

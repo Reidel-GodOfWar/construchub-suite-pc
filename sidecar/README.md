@@ -20,6 +20,7 @@ TCP — la rama ya existente del monorepo, sin tocar una línea del original
 | `artefacto.mjs` | Localiza y valida el artefacto standalone del pin (MANIFEST + `standalone/apps/plataforma/server.js`) |
 | `servidor.mjs` | Proceso hijo `node server.js` con puerto dinámico, `HOSTNAME=127.0.0.1` fijo y salida reemitida con prefijo |
 | `salud.mjs` | Guarda de salud con reintentos sobre `/gestion/api/health` (aborta de inmediato si el hijo murió) |
+| `semilla.mjs` | Generador de las credenciales del administrador inicial del territorio (PC-F-D.2, arranque vacío): contraseña legible aleatoria + hash en el formato exacto del better-auth del pin, registro local por territorio (`semilla-<base>.json`, 0600). Lo llama el motor (`semilla.rs`), no el usuario |
 | `prueba-aceptacion.mjs` | El criterio de la sección, ejecutable: 9 verificaciones (config + end-to-end + reinicio) que la CI corre en cada push |
 
 ## Uso (CLI)

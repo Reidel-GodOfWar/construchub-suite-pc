@@ -77,6 +77,86 @@ pub fn puerto_acepta(puerto: u16) -> bool {
     TcpStream::connect(("127.0.0.1", puerto)).is_ok()
 }
 
+// ---------- HTTP a mano (PC-F-D.2: el ingreso de la semilla, verificado) --------
+
+/// Una respuesta HTTP mínima: estado, cabeceras tal cual llegaron y cuerpo.
+/// std puro — el mismo espíritu de `estado_salud`, con lo que la prueba de
+/// la semilla necesita para INGRESAR (POST + cookies), no solo sondear.
+pub struct RespuestaHttp {
+    /// Código de estado de la primera línea («HTTP/1.1 200 OK» → 200).
+    pub estado: u16,
+    /// Cabeceras tal cual llegaron (una por línea, sin el «\r\n»).
+    pub cabeceras: Vec<String>,
+    /// El cuerpo de la respuesta como texto (UTF-8 con pérdida).
+    pub cuerpo: String,
+}
+
+impl RespuestaHttp {
+    /// Las cabeceras Set-Cookie (las que fija la respuesta), con su valor
+    /// hasta el primer «;» — el frasco mínimo de la prueba: Better Auth fija
+    /// la cookie de sesión aquí y la prueba la devuelve en el próximo pedido.
+    pub fn cookies(&self) -> Vec<String> {
+        self.cabeceras
+            .iter()
+            .filter(|linea| linea.to_ascii_lowercase().starts_with("set-cookie:"))
+            .map(|linea| linea.split_once(':').unwrap().1.trim().to_string())
+            .map(|galleta| galleta.split(';').next().unwrap_or_default().to_string())
+            .collect()
+    }
+
+    /// El valor de una cabecera por nombre (primera aparición, sin registro).
+    pub fn cabecera(&self, nombre: &str) -> Option<String> {
+        self.cabeceras
+            .iter()
+            .find(|linea| {
+                linea
+                    .split_once(':')
+                    .is_some_and(|(clave, _)| clave.trim().eq_ignore_ascii_case(nombre))
+            })
+            .and_then(|linea| linea.split_once(':'))
+            .map(|(_, valor)| valor.trim().to_string())
+    }
+}
+
+/// Un pedido HTTP/1.1 a mano contra 127.0.0.1:<puerto>: método, camino,
+/// cabeceras extra y cuerpo opcional — `Connection: close` fijo para que la
+/// lectura termine con el cierre del servidor (los pedidos de las pruebas
+/// son chicos y el servidor del artefacto honra el close).
+pub fn pedido_http(
+    puerto: u16,
+    metodo: &str,
+    camino: &str,
+    cabeceras: &[(&str, &str)],
+    cuerpo: Option<&str>,
+) -> Option<RespuestaHttp> {
+    let mut flujo = TcpStream::connect(("127.0.0.1", puerto)).ok()?;
+    flujo.set_read_timeout(Some(Duration::from_secs(10))).ok()?;
+    let mut pedido =
+        format!("{metodo} {camino} HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n");
+    for (clave, valor) in cabeceras {
+        pedido.push_str(&format!("{clave}: {valor}\r\n"));
+    }
+    if let Some(cuerpo) = cuerpo {
+        pedido.push_str(&format!("Content-Length: {}\r\n", cuerpo.len()));
+    }
+    pedido.push_str("\r\n");
+    if let Some(cuerpo) = cuerpo {
+        pedido.push_str(cuerpo);
+    }
+    flujo.write_all(pedido.as_bytes()).ok()?;
+    let mut crudo = String::new();
+    flujo.read_to_string(&mut crudo).ok()?;
+    // Cabeza y cuerpo: el primer «\r\n\r\n» los separa.
+    let (cabeza, cuerpo) = crudo.split_once("\r\n\r\n")?;
+    let mut lineas = cabeza.split("\r\n");
+    let estado = lineas.next()?.split_whitespace().nth(1)?.parse().ok()?;
+    Some(RespuestaHttp {
+        estado,
+        cabeceras: lineas.map(|linea| linea.to_string()).collect(),
+        cuerpo: cuerpo.to_string(),
+    })
+}
+
 // ---------- PostgreSQL local (mismo orden de búsqueda que los humos de B) ------
 
 /// PostgreSQL localizado: en el PATH o en una carpeta concreta.
