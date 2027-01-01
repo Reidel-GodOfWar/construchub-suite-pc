@@ -5,8 +5,8 @@
 > de la última sesión y la sección indicada del Plan Maestro. Después
 > continúa exactamente donde dice «PRÓXIMA SECCIÓN».
 
-**Última actualización:** 2026-12-31 (sesión 18) · **Bitácora vigente:**
-[`2026-12-31-sesion-18-pc-f-e-3.md`](2026-12-31-sesion-18-pc-f-e-3.md)
+**Última actualización:** 2027-01-02 (sesión 19) · **Bitácora vigente:**
+[`2027-01-02-sesion-19-pc-f-e-4.md`](2027-01-02-sesion-19-pc-f-e-4.md)
 
 ## Dónde estamos
 
@@ -44,74 +44,73 @@
   flujo directo del cliente (anexos del expediente) tiene su extremo
   local con la forma de respuesta de Cloudinary.** La CI reproduce el
   criterio en el job `build` (`--test adjuntos`).
-- **Fase PC-F-E (sincronización territorial): ABIERTA — E.1, E.2 y E.3
-  CERRADAS.** E.1 (sesión 16): el diseño fino por módulo, **aprobado por
-  el orquestador** (motor Rust con los contratos de `@suite/sync`
-  espejados — ADR-0005; gestión por diferencial capturado por trigger +
-  LWW por (marca, equipo) + archivo de conflictos; adjuntos por réplica
-  en segundo plano; `rustls` como única dependencia nueva) — el documento:
+- **Fase PC-F-E (sincronización territorial): ABIERTA — E.1–E.4 CERRADAS.**
+  E.1 (sesión 16): el diseño fino por módulo, **aprobado por el
+  orquestador** (motor Rust con los contratos de `@suite/sync` espejados —
+  ADR-0005; gestión por diferencial capturado por trigger + LWW por
+  (marca, equipo) + archivo de conflictos; adjuntos por réplica en segundo
+  plano; `rustls` como única dependencia nueva) — el documento:
   [`diseno-sync-territorial.md`](../planificacion/diseno-sync-territorial.md).
   E.2 (sesión 17): **el territorio Neon ya existe en el linaje del pin** —
   el SQL concreto del esquema `sync` (`sync_esquema.sql`: fuente única
-  entre el motor Rust y el bootstrap de Neon, con los tres refinamientos
-  de la concreción), el instalador y la puerta de consulta por el
-  protocolo del motor, la prueba de aceptación V1–V9 (el COMPORTAMIENTO
-  de la captura contra un territorio recién nacido), el bootstrap del
-  operador (`scripts/neon-bootstrap.mjs`, con auto-prueba en la CI) y la
-  **corrida REAL contra `isla-juventud-db`**: 11/11 migraciones, 35
-  disparadores, 6 tablas sync, verificación de contrato en verde e
-  idempotencia demostrada (segunda corrida: 0 pendientes, identidad
-  conservada). El perfil creció a formato v2: identidad de EQUIPO de la
-  instalación (desempate LWW) y opciones de adjuntos en la nube
-  (`adjuntos_nube` + `cloudinary` — nube apagada por omisión).
-  E.3 (sesión 18): **EL MOTOR DE SYNC EXISTE Y CORRE** — `sync.rs` con los
-  TRES canales del diseño (gestión por outbox/tombstones con LWW por
-  (marca, equipo) y pull por marca de agua de `seq` — el refinamiento
-  multi-réplica: la copia drenada para una PC es la que la tercera aún no
-  vio; controlobra por marca de agua sobre `updated_at` con la guarda por
-  `rev`; catálogo precons por diff-pull) + el canal de adjuntos (subida
-  firmada SHA-1 y reescritura de URL como escritura NORMAL, idempotente:
-  la segunda corrida sube CERO), la corrida trazada en `sync.corridas`
-  (abierta ANTES de tocar el remoto: la red caída ES un resultado), la
-  pila criptográfica a mano para lo congelado (`sha1`, `scram` con
-  vectores NIST/RFC + verificación interopera) y `rustls` como única
-  dependencia externa para lo vivo (TLS), el arranque instala el esquema
-  sync (paso 2b, camino rápido) y la restauración apaga la captura.
-  **Criterio verificado en DOS planos**: la prueba S1–S9 (dos clústeres
-  efímeros: ida/vuelta con la suite REAL arriba, conflicto LWW con el
-  perdedor archivado en ambos lados, tombstones, controlobra, catálogo,
-  adjuntos, y la red intermitente con `pg_ctl stop` — nada queda a medias
-  y el rearme converge) Y la **corrida operativa REAL contra el Neon del
-  territorio** (rustls + SCRAM-SHA-256, ida y vuelta de escrituras con
-  limpieza posterior — la prueba ignorada `neon_real` queda en el repo,
-  credencial por entorno). Regresión 101/101, clippy 0, rustfmt limpio.
+  entre el motor Rust y el bootstrap de Neon), el instalador, la prueba
+  V1–V9, el bootstrap del operador y la **corrida REAL contra
+  `isla-juventud-db`** (idempotente). El perfil creció a formato v2:
+  identidad de EQUIPO y opciones de adjuntos en la nube.
+  E.3 (sesión 18): **EL MOTOR DE SYNC EXISTE Y CORRE** — los TRES canales
+  del diseño + adjuntos, LWW por (marca, equipo) con pull por marca de
+  agua de `seq` por réplica, la corrida trazada en `sync.corridas`,
+  `rustls` como única dependencia externa, el arranque instala el esquema
+  sync y la restauración apaga la captura. **Criterio verificado en dos
+  planos**: la prueba S1–S9 (dos clústeres efímeros, suite real arriba,
+  red intermitente con `pg_ctl stop`) Y la **corrida operativa REAL contra
+  el Neon del territorio** (rustls + SCRAM-SHA-256, ida y vuelta con
+  limpieza — prueba ignorada `neon_real`, credencial por entorno).
+  E.4 (sesión 19): **LA SINCRONIZACIÓN SE VE Y SE DECIDE** — la página
+  «Sincronización…» del menú (hermana de respaldo) con el retrato del
+  territorio, «Sincronizar ahora», la última corrida, la cola pendiente
+  visible y los **conflictos con decisión asistida** (ambas filas lado a
+  lado; «mantener la ganadora» archiva sin escribir, «restaurar la
+  perdedora» la devuelve como escritura nueva del usuario — visible en la
+  cola — y GANA en todo el territorio en la próxima corrida; el borrado
+  perdedor se aplica como borrado). Las puertas `estado()` y
+  `resolver_conflicto()` en el motor (la página y la prueba usan las
+  mismas), el **disparador automático §9** (todo el bucle en el motor:
+  primera espera 30 s tras SIDECAR_LISTO, intervalo 5 min, backoff de
+  fallo hasta 15 min, cancelación cooperativa; la LLAVE try_lock compartida
+  entre el manual y el automático — jamás dos corridas vivas), armado solo
+  si el perfil trae extremo remoto, tumbado en la conmutación y en el
+  cierre. **Criterio verificado: U1–U8** (dos réplicas reales; U3 es la
+  evidencia completa: decisión → corrida → convergencia al valor ELEGIDO;
+  U4 el borrado perdedor aplicado y viajando; U6 el disparador con su
+  llave). La prueba destapó y corrigió un bug REAL de E.3 (el JSON del
+  perdedor-borrado con comillas escapadas — camino nunca ejercitado).
+  Regresión 105/105, clippy 0, rustfmt limpio.
 - Repo público con licencia MIT: `Reidel-GodOfWar/construchub-suite-pc`.
 - Pin sin cambios: `995a8e45…` de `suite.pin.json`.
 
-## ▶ PRÓXIMA SECCIÓN: PC-F-E.4 — UI de sincronización
+## ▶ PRÓXIMA SECCIÓN: PC-F-E.5 — Primera carga del catálogo y datos
 
 **Qué hay que hacer** (criterio completo en el
 [Plan Maestro §8](../planificacion/Plan-Maestro.md#8-fase-pc-f-e--sincronizacin-territorial-con-neon-m5)
 y el diseño aprobado en
 [`diseno-sync-territorial.md`](../planificacion/diseno-sync-territorial.md)):
 
-1. Crear la rama `fase/pc-f-e-4-ui-sync` desde `develop`.
-2. La superficie de usuario del motor de E.3: página local hermana de las
-   de C.4/D.3 (CSP 'self', español de Cuba, misma guarda de origen local
-   en los comandos IPC) con el **estado por territorio** (última corrida
-   de `sync.corridas`: cuándo, resultado, conteos por canal), la **cola
-   visible** (lo pendiente del outbox/tombstones y los adjuntos que
-   esperan réplica) y los **conflictos con decisión asistida**
-   (`sync.conflictos`: ver ambas filas lado a lado y resolver — la
-   reescritura del perdedor gana por ser la más nueva, verificado en S4).
-   Comandos IPC que expongan `sincronizar` (corrida manual con su
-   resumen) + el disparador automático del diseño §9 (espera posterior a
-   SIDECAR_LISTO, mutex por perfil, guarda de red).
-3. Criterio de aceptación (Plan Maestro): **vista de estado + cola +
-   resolución de conflicto en pantalla** — la prueba ejecutable sobre la
-   misma base efímera de las hermanas.
+1. Crear la rama `fase/pc-f-e-5-primera-carga` desde `develop`.
+2. La primera carga del **catálogo precons** al Neon del territorio: las
+   tablas del catálogo NO existen en las migraciones del pin (hallazgo de
+   E.3 — el canal del motor ya reporta «sin-base» esperándolas). El
+   diseño §11 la define como «una corrida del motor en modo todo desde el
+   epoch con verificación de conteos y SHA-256 (el patrón del respaldo
+   D.3 aplicado al origen)». La fuente del catálogo: los datos del
+   territorio (si el orquestador aprueba la carga de producción) o la
+   carga inicial del operador.
+3. **DECISIÓN DEL ORQUESTADOR PENDIENTE**: la primera carga de datos de
+   producción (D.2 dejó el arranque vacío; E.5 es donde se decide si los
+   datos reales llegan por sync o el territorio arranca limpio). Pedir la
+   decisión al orquestador ANTES de construir.
 4. Cerrar: PR a `develop`, bitácora de sesión, `ESTADO-ACTUAL` apuntando
-   a PC-F-E.5 y entrada en el `CHANGELOG`.
+   al cierre de la fase (M5) y entrada en el `CHANGELOG`.
 
 **Nota de entorno:** todo corre contra clústeres efímeros locales; la
 credencial Neon (si se quiere probar el disparador contra el territorio
@@ -121,6 +120,7 @@ real) se pide al orquestador por sesión — directriz 2.
 
 | Pendiente | Sección donde se decide | Estado |
 |---|---|---|
+| **⚠️ ROTAR la credencial de Neon del territorio** (la contraseña real quedó como vector de prueba en los commits de E.3, ya en `develop` de GitHub; el árbol quedó limpio en E.4 con vector sintético, pero el HISTORIAL la conserva hasta la rotación — y los PRs cerrados muestran el diff) | PC-F-E.3/E.4 | **URGENTE** (sesión 19): regenerar la contraseña en la consola de Neon y compartir la nueva por canal privado — directriz 2 |
 | Cableado del clúster embebido con el arranque de la app (quién llama a `pg-embebido.mjs --arrancar` y cómo persiste el puerto por territorio) | PC-F-D.1 / PC-F-F.1 | Abierto (puerta y clúster ya existen; con D.1 la URL del perfil puede nombrar una base inexistente y el arranque la crea — el cableado no exige cambios de código) |
 | Carpeta de respaldos única vs una por territorio (hoy: única, archivos con el nombre del suyo — cambio de una línea si se prefiere) | PC-F-D.3 | Abierto (no bloquea) |
 | Recorte fino de `share/` del PG embebido (~25 MiB de locales) con la medición en frío ya publicada | PC-F-F.1 | Abierto |

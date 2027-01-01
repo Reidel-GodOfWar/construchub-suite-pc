@@ -107,6 +107,18 @@ struct EstadoArranque {
     /// arranque, el registro de perfiles o el vigía de muerte) y lo lee la
     /// página local por IPC (`diagnostico_leer`). None = sin fallo vigente.
     diagnostico: Mutex<Option<Diagnostico>>,
+    /// La LLAVE del sync territorial (PC-F-E.4): el «Sincronizar ahora» de
+    /// la página y el disparador automático comparten ESTE mutex (try_lock:
+    /// jamás dos corridas vivas — §9 del diseño). Una para toda la vida de
+    /// la app: hay UN territorio activo a la vez y las corridas del
+    /// anterior terminan con sus propios topes (la llave las protege del
+    /// solape con las nuevas).
+    llave_sync: std::sync::Arc<std::sync::Mutex<()>>,
+    /// El disparador automático del sync VIGENTE (PC-F-E.4): lo arma el
+    /// arranque cuando el territorio trae extremo remoto y lo tumba la
+    /// conmutación (el Drop activa la cancelación cooperativa — el hilo
+    /// muere solo en su próximo tramo de sueño, sin esperar nadie).
+    disparador: Mutex<Option<construchub_orquestacion::sync::DisparadorSync>>,
 }
 
 // ---------- resolución de la configuración -------------------------------------
@@ -288,6 +300,20 @@ fn conmutar(manejador: &AppHandle) {
         };
         if let Some(hilo) = hilo_previo {
             let _ = hilo.join();
+        }
+
+        // 1½. Tumbar el disparador automático del sync (PC-F-E.4): el Drop
+        //     activa la cancelación cooperativa — el hilo muere solo en su
+        //     próximo tramo de sueño, sin esperar nadie (una corrida ya en
+        //     vuelo contra el territorio ANTERIOR termina con sus propios
+        //     topes: la llave compartida impide que el disparador nuevo
+        //     solape nada mientras tanto).
+        {
+            let mut guardia = estado
+                .disparador
+                .lock()
+                .unwrap_or_else(|envenenado| envenenado.into_inner());
+            *guardia = None;
         }
 
         // 2. Detener el runtime listo (el candado solo envuelve el take —
@@ -494,6 +520,11 @@ fn lanzar_arranque(
                 // (PC-F-C.4) — la puerta que el motor dejó (`esta_vivo`/
                 // `esperar_muerte`) convertida en página de diagnóstico.
                 armar_vigia_muerte(manejador.clone(), cancelacion, territorio);
+                // PC-F-E.4: el disparador automático del sync (diseño §9) —
+                // SOLO si el territorio trae extremo remoto (un territorio
+                // 100 % local no tiene nada que sincronizar) y SIEMPRE tras
+                // SIDECAR_LISTO (nunca durante el arranque crítico).
+                armar_disparador_sync(&manejador, &dir_config);
             }
             Err(fallo) => {
                 // Diagnóstico íntegro al registro de la cáscara Y página de
@@ -539,6 +570,46 @@ fn lanzar_arranque(
 /// compartida con el hilo vigía del motor) y el candado se suelta en cada
 /// ciclo; `esperar_muerte` queda como la puerta del motor para quien pueda
 /// sostener la referencia (las pruebas de C.4 la usan así).
+// ---------- disparador automático del sync (PC-F-E.4, diseño §9) ------------------
+
+/// Arma el disparador automático del sync para el perfil ACTIVO — SOLO si
+/// trae extremo remoto (sin él, el territorio es 100 % local: nada que
+/// sincronizar y el disparador queda apagado, que la página lo pinta). El
+/// disparador vive en el MOTOR (todo el bucle, el backoff y la llave); la
+/// cáscara solo lo guarda para tumbarlo en la conmutación/cierre.
+fn armar_disparador_sync(manejador: &AppHandle, dir_config: &std::path::Path) {
+    let Ok(registro) = construchub_orquestacion::perfiles::cargar(dir_config) else {
+        return; // sin registro legible no hay perfil: el arranque ya lo diagnosticó
+    };
+    let Some(perfil) = registro.perfil_activo() else {
+        return;
+    };
+    if perfil.endpoint_neon.is_none() {
+        eprintln!(
+            "· cáscara: territorio «{}» sin extremo de sincronización — disparador automático apagado",
+            perfil.nombre
+        );
+        return;
+    }
+    let cfg = construchub_orquestacion::sync::config_del_perfil(dir_config, perfil);
+    let estado = manejador.state::<EstadoArranque>();
+    let llave = estado.llave_sync.clone();
+    let disparador = construchub_orquestacion::sync::DisparadorSync::lanzar(
+        cfg,
+        construchub_orquestacion::sync::ConfigDisparador::default(),
+        llave,
+    );
+    *estado
+        .disparador
+        .lock()
+        .unwrap_or_else(|envenenado| envenenado.into_inner()) = Some(disparador);
+    eprintln!(
+        "· cáscara: disparador automático del sync armado para «{}» (primera corrida tras 30 s \
+         de SIDECAR_LISTO — §9)",
+        perfil.nombre
+    );
+}
+
 fn armar_vigia_muerte(manejador: AppHandle, cancelacion: Cancelacion, territorio: Option<String>) {
     std::thread::spawn(move || {
         loop {
@@ -652,6 +723,9 @@ pub fn run() {
             comandos::respaldos_listar,
             comandos::respaldo_restaurar,
             comandos::respaldo_contar,
+            comandos::sync_estado,
+            comandos::sync_correr,
+            comandos::sync_conflicto_resolver,
         ])
         .setup(|app| {
             // Estado del arranque ANTES de la conmutación inicial: sus hilos
@@ -662,6 +736,8 @@ pub fn run() {
                 manejable: Mutex::new(None),
                 origen_local: Mutex::new(None),
                 diagnostico: Mutex::new(None),
+                llave_sync: std::sync::Arc::new(std::sync::Mutex::new(())),
+                disparador: Mutex::new(None),
             });
 
             let Some(ventana) = app.get_webview_window("principal") else {
@@ -686,23 +762,29 @@ pub fn run() {
                 );
             }
 
-            // MENÚ TERRITORIAL, RESPALDO Y NOVEDADES (PC-F-C.3/D.3/C.5):
-            // «Territorios…» abre la página de perfiles
-            // (alta/activación/conmutación) desde cualquier punto — incluso
-            // con la suite servida; «Respaldo…» abre la página del respaldo
-            // del territorio (PC-F-D.3: crear respaldos con SHA-256 y
-            // restaurarlos — el dato del usuario, en su carpeta local);
-            // «Novedades…» abre la vista del CHANGELOG del repo (directriz
-            // 5: «se enlaza desde la app», el patrón changelog.ts del módulo
-            // Control de Obra del original — aquí como página LOCAL de la
-            // cáscara, sin tocar la suite); «Volver a la suite» regresa al
-            // runtime vivo (o lo avisa si no lo hay). Menú nativo y no
-            // botones dentro de la suite: la suite NO se toca (ADR-0004) —
-            // el pegamento vive en la cáscara.
+            // MENÚ TERRITORIAL, RESPALDO, SINCRONIZACIÓN Y NOVEDADES
+            // (PC-F-C.3/D.3/E.4/C.5): «Territorios…» abre la página de
+            // perfiles (alta/activación/conmutación) desde cualquier punto —
+            // incluso con la suite servida; «Respaldo…» abre la página del
+            // respaldo del territorio (PC-F-D.3: crear respaldos con SHA-256
+            // y restaurarlos — el dato del usuario, en su carpeta local);
+            // «Sincronización…» abre la página del sync territorial
+            // (PC-F-E.4: el estado por territorio, la cola pendiente y los
+            // conflictos con decisión asistida — «Sincronizar ahora» y el
+            // disparador automático del diseño §9); «Novedades…» abre la
+            // vista del CHANGELOG del repo (directriz 5: «se enlaza desde la
+            // app», el patrón changelog.ts del módulo Control de Obra del
+            // original — aquí como página LOCAL de la cáscara, sin tocar la
+            // suite); «Volver a la suite» regresa al runtime vivo (o lo
+            // avisa si no lo hay). Menú nativo y no botones dentro de la
+            // suite: la suite NO se toca (ADR-0004) — el pegamento vive en
+            // la cáscara.
             let item_territorios =
                 MenuItem::with_id(app, "territorios", "Territorios…", true, None::<&str>)?;
             let item_respaldo =
                 MenuItem::with_id(app, "respaldo", "Respaldo…", true, None::<&str>)?;
+            let item_sincronizacion =
+                MenuItem::with_id(app, "sincronizacion", "Sincronización…", true, None::<&str>)?;
             let item_novedades =
                 MenuItem::with_id(app, "novedades", "Novedades…", true, None::<&str>)?;
             let item_suite =
@@ -712,6 +794,7 @@ pub fn run() {
                 &[
                     &item_territorios,
                     &item_respaldo,
+                    &item_sincronizacion,
                     &item_novedades,
                     &item_suite,
                 ],
@@ -722,6 +805,7 @@ pub fn run() {
             app.on_menu_event(|manejador, evento| match evento.id().0.as_str() {
                 "territorios" => navegar_local(manejador, "/territorios/index.html"),
                 "respaldo" => navegar_local(manejador, "/respaldo/index.html"),
+                "sincronizacion" => navegar_local(manejador, "/sincronizacion/index.html"),
                 "novedades" => navegar_local(manejador, "/novedades/index.html"),
                 "volver-suite" => navegar_suite(manejador),
                 otro => eprintln!("· menú: elemento sin despacho («{otro}»)"),
@@ -776,6 +860,20 @@ pub fn run() {
         };
         if let Some(hilo) = hilo {
             let _ = hilo.join();
+        }
+        // 2½. Tumbar el disparador automático del sync (PC-F-E.4) — aquí SÍ
+        //     con espera: detener() activa la cancelación cooperativa y une
+        //     el hilo (una corrida en vuelo termina con sus propios topes,
+        //     que la transacción por lote hace atómica — sin nada a medias).
+        let disparador = {
+            let mut guardia = estado
+                .disparador
+                .lock()
+                .unwrap_or_else(|envenenado| envenenado.into_inner());
+            guardia.take()
+        };
+        if let Some(disparador) = disparador {
+            disparador.detener();
         }
         // 3. Apagado limpio del runtime listo: cerrar la tubería de stdin es
         //    la señal (EOF → código 0 del contrato B.4); solo si el tope

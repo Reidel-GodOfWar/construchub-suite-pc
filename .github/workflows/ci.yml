@@ -365,6 +365,15 @@ jobs:
         run: cargo test -p construchub-orquestacion --test sync -- --nocapture --test-threads=1
         working-directory: src-tauri
 
+      # PC-F-E.4 (criterio de aceptación): escenarios de conflicto resueltos
+      # con evidencia — el estado por territorio, la cola visible, la decisión
+      # asistida (mantener/restaurar, incluido el borrado perdedor) con su
+      # convergencia al territorio, y el disparador automático con su llave.
+      # Las verificaciones de página/menú (U7/U8) corren sin PG ni Node.
+      - name: UI de sync — conflictos resueltos con evidencia y disparador (criterio PC-F-E.4)
+        run: cargo test -p construchub-orquestacion --test sync_ui -- --nocapture --test-threads=1
+        working-directory: src-tauri
+
   # PC-F-C.1 (criterio de aceptación): la cáscara Rust pasa el formato y los
   # lints estrictos — cargo fmt --check + cargo clippy con warnings como
   # errores. Tauri 2 en Linux exige las librerías de WebView (webkit2gtk):

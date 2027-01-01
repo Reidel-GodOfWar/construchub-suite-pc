@@ -59,6 +59,21 @@
 //   respaldo_contar    — el conteo por tabla del territorio ACTIVO: el
 //                        estado actual del dato para la pantalla.
 //
+// PC-F-E.4 suma los comandos de la SINCRONIZACIÓN TERRITORIAL (el estado, la
+// acción manual y la decisión asistida — las MISMAS puertas del motor que la
+// prueba de aceptación):
+//   sync_estado             — la foto del sync del territorio ACTIVO:
+//                            identidad, extremo remoto (enmudecido), última
+//                            corrida, cola pendiente y conflictos.
+//   sync_correr             — «Sincronizar ahora»: UNA corrida manual con la
+//                            MISMA llave del disparador automático (try_lock:
+//                            una corrida viva se reporta, jamás se encola).
+//   sync_conflicto_resolver — la decisión asistida: «mantener» (el LWW ya
+//                            decidió) o «restaurar» (la perdedora vuelve
+//                            como escritura nueva y gana por ser la más
+//                            nueva — el patrón de la suite: nada se pierde
+//                            silenciosamente).
+//
 // POR QUÉ la guarda de origen local en TODOS los comandos: la WebView de la
 // ventana «principal» sirve DOS clases de página — las locales de la cáscara
 // (asistente/territorios, origen del protocolo de assets de Tauri) y la SUITE
@@ -593,4 +608,172 @@ pub fn novedades_leer(vista: WebviewWindow) -> Result<Vec<VersionVista>, String>
                 .collect(),
         })
         .collect())
+}
+
+// ---------- comandos de la sincronización territorial (PC-F-E.4) ----------------
+//
+// La página local «Sincronización…» (hermana de respaldo) pinta el estado del
+// territorio, la cola pendiente y los conflictos con decisión asistida. La
+// acción del usuario («Sincronizar ahora») comparte la MISMA llave que el
+// disparador automático (§9 del diseño: jamás dos corridas vivas — el
+// try_lock lo garantiza sin esperas ni carreras).
+
+/// La última corrida tal como la pinta la página.
+#[derive(serde::Serialize)]
+pub struct CorridaVista {
+    pub id: String,
+    pub iniciada: String,
+    pub fin: Option<String>,
+    pub direcciones: String,
+    pub conteos: String,
+    pub error: Option<String>,
+}
+
+/// Un conflicto sin resolver con AMBAS filas (la decisión asistida se toma
+/// con los datos a la vista — el patrón de la suite: nunca pierde datos
+/// silenciosamente).
+#[derive(serde::Serialize)]
+pub struct ConflictoVista {
+    pub uuid: String,
+    pub tabla: String,
+    pub fila: String,
+    pub detectada: String,
+    pub perdedora: String,
+    pub ganadora: String,
+}
+
+/// El estado completo del sync del territorio (lo que pinta la página).
+#[derive(serde::Serialize)]
+pub struct SyncEstadoVista {
+    /// El nombre visible del territorio activo.
+    pub territorio: String,
+    /// La identidad de equipo de ESTA instalación (la que desempata el LWW).
+    pub equipo: String,
+    /// El extremo remoto del territorio, enmudecido para la pantalla
+    /// (directriz 2: la URL íntegra vive en perfiles.json, no en la página).
+    pub remoto: Option<String>,
+    /// ¿El disparador automático está vivo para este territorio? (Solo lo
+    /// está si el perfil trae extremo remoto — sin él no hay nada que
+    /// sincronizar automáticamente.)
+    pub automatico: bool,
+    pub ultima: Option<CorridaVista>,
+    /// La cola de gestión pendiente de empuje, por tabla.
+    pub pendientes: Vec<(String, u64)>,
+    /// Borrados pendientes de empuje.
+    pub tombstones: u64,
+    /// Adjuntos esperando réplica a la nube.
+    pub adjuntos: u64,
+    pub conflictos: Vec<ConflictoVista>,
+}
+
+/** El perfil ACTIVO del registro (del disco, siempre — la misma verdad que
+ *  la conmutación lee) para los comandos de sync. */
+fn perfil_activo_sync() -> Result<construchub_orquestacion::perfiles::Perfil, String> {
+    let dir = dir_config_del_usuario().map_err(|fallo| fallo.to_string())?;
+    let registro = cargar(&dir).map_err(|fallo| fallo.to_string())?;
+    registro.perfil_activo().cloned().ok_or_else(|| {
+        "no hay territorio activo en perfiles.json — el asistente de primer uso lo crea".into()
+    })
+}
+
+/// El estado del sync del territorio ACTIVO: identidad, extremo remoto,
+/// última corrida, cola pendiente y conflictos — las MISMAS puertas del
+/// motor que la prueba de aceptación (sin caminos paralelos).
+#[tauri::command]
+pub fn sync_estado(vista: WebviewWindow, manejador: AppHandle) -> Result<SyncEstadoVista, String> {
+    pagina_local(&vista)?;
+    let perfil = perfil_activo_sync()?;
+    let estado = construchub_orquestacion::sync::estado(&perfil.url_base)?;
+    let automatico = {
+        let estado_app = manejador.state::<crate::EstadoArranque>();
+        let disparador = estado_app
+            .disparador
+            .lock()
+            .unwrap_or_else(|envenenado| envenenado.into_inner());
+        disparador.as_ref().is_some_and(|d| !d.cancelado())
+    };
+    Ok(SyncEstadoVista {
+        territorio: perfil.nombre,
+        equipo: estado.equipo,
+        remoto: perfil.endpoint_neon.as_deref().map(enmudecer),
+        automatico,
+        ultima: estado.ultima_corrida.map(|corrida| CorridaVista {
+            id: corrida.id,
+            iniciada: corrida.iniciada_en,
+            fin: corrida.fin_en,
+            direcciones: corrida.direcciones,
+            conteos: corrida.conteos,
+            error: corrida.error,
+        }),
+        pendientes: estado
+            .pendientes
+            .into_iter()
+            .map(|p| (p.tabla, p.filas))
+            .collect(),
+        tombstones: estado.tombstones_pendientes,
+        adjuntos: estado.adjuntos_pendientes,
+        conflictos: estado
+            .conflictos
+            .into_iter()
+            .map(|conflicto| ConflictoVista {
+                uuid: conflicto.uuid,
+                tabla: conflicto.tabla,
+                fila: conflicto.id_fila,
+                detectada: conflicto.detectado_en,
+                perdedora: conflicto.fila_perdedora,
+                ganadora: conflicto.fila_ganadora,
+            })
+            .collect(),
+    })
+}
+
+/// «Sincronizar ahora»: UNA corrida manual del motor contra el extremo del
+/// territorio ACTIVO, con la MISMA llave del disparador automático (try_lock:
+/// si otra corrida vive, se le dice al usuario — sin colas ni esperas). La
+/// ConfigSync la arma el motor desde el perfil (una sola forma de armarla).
+#[tauri::command]
+pub fn sync_correr(vista: WebviewWindow, manejador: AppHandle) -> Result<String, String> {
+    pagina_local(&vista)?;
+    let perfil = perfil_activo_sync()?;
+    if perfil.endpoint_neon.is_none() {
+        return Err(
+            "el territorio no tiene extremo de sincronización configurado — se vincula en la página de territorios".into(),
+        );
+    }
+    // La llave compartida con el disparador automático (§9): try_lock NUNCA
+    // espera — una corrida viva (manual o automática) se reporta tal cual.
+    let _toma =
+        {
+            let estado = manejador.state::<crate::EstadoArranque>();
+            estado.llave_sync.clone().try_lock().map_err(|_| {
+                "ya hay una sincronización en curso — espere a que termine".to_string()
+            })?
+        };
+    let dir = dir_config_del_usuario().map_err(|fallo| fallo.to_string())?;
+    let cfg = construchub_orquestacion::sync::config_del_perfil(&dir, &perfil);
+    let resumen = construchub_orquestacion::sync::sincronizar(&cfg)?;
+    Ok(resumen.a_texto())
+}
+
+/// La decisión asistida sobre un conflicto: «mantener» (el LWW ya decidió —
+/// solo se archiva) o «restaurar» (la fila perdedora vuelve como escritura
+/// nueva del usuario y GANA en la próxima corrida por ser la más nueva).
+#[tauri::command]
+pub fn sync_conflicto_resolver(
+    vista: WebviewWindow,
+    uuid: String,
+    decision: String,
+) -> Result<(), String> {
+    pagina_local(&vista)?;
+    let decision = match decision.as_str() {
+        "mantener" => construchub_orquestacion::sync::DecisionConflicto::MantenerGanadora,
+        "restaurar" => construchub_orquestacion::sync::DecisionConflicto::RestaurarPerdedora,
+        otra => {
+            return Err(format!(
+                "la decisión del conflicto no es válida («{otra}»): mantener o restaurar"
+            ))
+        }
+    };
+    let perfil = perfil_activo_sync()?;
+    construchub_orquestacion::sync::resolver_conflicto(&perfil.url_base, &uuid, decision)
 }

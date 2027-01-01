@@ -852,9 +852,13 @@ fn aplicar_lote_gestion(
                 // — se archiva (jamás silencioso) y no se aplica.
                 lote.conflictos += 1;
                 // El perdedor es el borrado (como JSON con su fecha); el
-                // ganador, la fila que resucitó.
+                // ganador, la fila que resucitó. OJO con el escape: aquí se
+                // quiere el JSON VÁLIDO (comillas limpias — un \\\" de más
+                // deja {\"clave\"} y el ::jsonb del INSERT revienta con
+                // 22P02; bug real cobrado por la prueba de E.4, que fue la
+                // primera en ejercitar ESTE camino del conflicto).
                 let perdedor = format!(
-                    "{{\\\"__borrada__\\\": true, \\\"borrado_en\\\": \\\"{}\\\"}}",
+                    "{{\"__borrada__\": true, \"borrado_en\": \"{}\"}}",
                     tumba.borrado_texto
                 );
                 script.push_str(&format!(
@@ -1572,4 +1576,757 @@ fn valor_de_json(texto: &str, clave: &str) -> Option<String> {
         }
     }
     None
+}
+
+// =============================================================================
+// LAS PUERTAS DE LA UI (PC-F-E.4) — estado por territorio, cola visible y
+// conflictos con decisión asistida
+// =============================================================================
+// QUÉ HACE: las tres lecturas/escrituras que la página de sincronización
+// necesita, con la MISMA disciplina de la casa (la página y la prueba usan
+// las mismas puertas que el motor — sin caminos paralelos):
+//
+//   estado()           — la foto completa para pintar: identidad del equipo,
+//                        la última corrida (sync.corridas), la cola pendiente
+//                        (outbox/tombstones/adjuntos) y los conflictos sin
+//                        resolver con AMBAS filas (el usuario decide con los
+//                        datos a la vista, no a ciegas).
+//   resolver_conflicto() — la DECISIÓN ASISTIDA del criterio de la sección:
+//                        «mantener la ganadora» (el LWW ya decidió — solo se
+//                        archiva la decisión) o «restaurar la perdedora» (la
+//                        fila perdedora se reescribe como escritura NUEVA del
+//                        usuario: captura ACTIVA, marca de AHORA — en la
+//                        próxima corrida viaja y GANA por ser la más nueva,
+//                        exactamente lo que S4 verificó con la reescritura).
+//   lanzar_disparador() — el automático del diseño §9: tras SIDECAR_LISTO
+//                        (nunca durante el arranque crítico), corridas
+//                        periódicas con backoff; el mutex (try_lock) cumple
+//                        «jamás una corrida automática mientras una vive» —
+//                        el manual y el automático comparten la MISMA llave.
+//
+// POR QUÉ la restauración es una escritura NORMAL y no un UPDATE directo del
+// motor: la decisión del usuario debe PROPAGARSE al territorio entero. Con
+// captura activa el disparador de captura firma la fila con la marca de
+// AHORA y el equipo LOCAL, la deja pendiente en el outbox, y la próxima
+// corrida la empuja — el extremo remoto la compara por (marca, equipo) y la
+// nueva marca GANA. El circuito completo (decisión → corrida → el territorio
+// converge al valor elegido) es la evidencia del criterio de E.4.
+//
+// POR QUÉ «restaurar» también cubre el BORRADO perdedor: cuando el perdedor
+// era un borrado (la fila resucitó más nueva en el otro extremo), el JSON
+// perdedor trae la marca __borrada__ — restaurarlo es APLICAR ese borrado
+// (DELETE con captura activa: el disparador deja el tombstone pendiente y
+// retira el upsert). La UI lo pinta como «aplicar el borrado».
+// =============================================================================
+
+/// La última corrida registrada (sync.corridas) tal como la pinta la página:
+/// las fechas como texto ISO (el PG las entrega en UTC) y los conteos como
+/// el JSON chato que cerrar_corrida escribió — la página lo formatea.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CorridaReciente {
+    pub id: String,
+    pub iniciada_en: String,
+    pub fin_en: Option<String>,
+    pub direcciones: String,
+    pub conteos: String,
+    pub error: Option<String>,
+}
+
+/// Una tabla con filas pendientes de empuje (la cola visible, por tabla).
+#[derive(Debug, Clone, PartialEq)]
+pub struct PendienteTabla {
+    pub tabla: String,
+    pub filas: u64,
+}
+
+/// Un conflicto sin resolver, con AMBAS filas completas como texto JSON (la
+/// decisión asistida se toma con los datos a la vista).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ConflictoPendiente {
+    pub uuid: String,
+    pub tabla: String,
+    pub id_fila: String,
+    pub detectado_en: String,
+    pub fila_perdedora: String,
+    pub fila_ganadora: String,
+}
+
+/// La foto completa del estado del sync del territorio — lo que
+/// `sync_estado` entrega a la página.
+#[derive(Debug, Clone, Default)]
+pub struct EstadoSync {
+    /// La identidad de equipo de ESTA instalación (sync.estado).
+    pub equipo: String,
+    /// La última corrida registrada (None si jamás se sincronizó).
+    pub ultima_corrida: Option<CorridaReciente>,
+    /// La cola de gestión pendiente de empuje, por tabla.
+    pub pendientes: Vec<PendienteTabla>,
+    /// Borrados pendientes de empuje (tombstones sin drenar).
+    pub tombstones_pendientes: u64,
+    /// Adjuntos esperando réplica a la nube (sync.adjuntos_pendientes).
+    pub adjuntos_pendientes: u64,
+    /// Los conflictos sin resolver (la decisión asistida de la página).
+    pub conflictos: Vec<ConflictoPendiente>,
+}
+
+/** La foto completa para la página: identidad, última corrida, cola y
+ *  conflictos — TODO por consultas de solo lectura contra la base local del
+ *  perfil (el motor NO necesita el extremo remoto para pintar el estado). */
+pub fn estado(pg_url_local: &str) -> Result<EstadoSync, String> {
+    let dsn = analizar_dsn(pg_url_local)?;
+    let mut cliente = ClientePg::conectar(&dsn, &dsn.base)?;
+    cliente
+        .consultar("SET TimeZone = 'UTC'")
+        .map_err(|fallo| fallo.to_string())?;
+
+    // La identidad de equipo de la instalación (la que desempata el LWW).
+    let equipo = cliente
+        .consultar("SELECT valor FROM sync.estado WHERE clave = 'equipo_id'")
+        .map_err(|fallo| fallo.to_string())?
+        .filas
+        .first()
+        .and_then(|fila| fila.first().cloned())
+        .flatten()
+        .unwrap_or_default();
+
+    // La última corrida: la traza auditable (una corrida que ni conectó
+    // también está — la red caída ES un resultado, lección de E.3).
+    let ultima_corrida = cliente
+        .consultar(
+            "SELECT id::text, iniciada_en::text, fin_en::text, direcciones, \
+             conteos::text, error FROM sync.corridas ORDER BY id DESC LIMIT 1",
+        )
+        .map_err(|fallo| fallo.to_string())?
+        .filas
+        .first()
+        .map(|fila| CorridaReciente {
+            id: fila.first().cloned().flatten().unwrap_or_default(),
+            iniciada_en: fila.get(1).cloned().flatten().unwrap_or_default(),
+            fin_en: fila.get(2).cloned().flatten(),
+            direcciones: fila.get(3).cloned().flatten().unwrap_or_default(),
+            conteos: fila.get(4).cloned().flatten().unwrap_or_default(),
+            error: fila.get(5).cloned().flatten(),
+        });
+    cliente.terminar();
+
+    // La cola visible y los conflictos: contra la puerta de consulta del
+    // esquema (la MISMA que la prueba de E.2 — sin caminos paralelos).
+    let pendientes = crate::sync_esquema::consultar(
+        pg_url_local,
+        "SELECT tabla, count(*)::text FROM sync.outbox WHERE NOT drenado \
+         GROUP BY tabla ORDER BY tabla",
+    )?
+    .into_iter()
+    .map(|fila| PendienteTabla {
+        tabla: fila.first().cloned().flatten().unwrap_or_default(),
+        filas: fila
+            .get(1)
+            .cloned()
+            .flatten()
+            .and_then(|texto| texto.parse().ok())
+            .unwrap_or(0),
+    })
+    .collect();
+    let tombstones_pendientes = crate::sync_esquema::consultar(
+        pg_url_local,
+        "SELECT count(*)::text FROM sync.tombstones WHERE NOT drenado",
+    )?
+    .first()
+    .and_then(|fila| fila.first().cloned())
+    .flatten()
+    .and_then(|texto| texto.parse().ok())
+    .unwrap_or(0);
+    let adjuntos_pendientes = crate::sync_esquema::consultar(
+        pg_url_local,
+        "SELECT count(*)::text FROM sync.adjuntos_pendientes",
+    )?
+    .first()
+    .and_then(|fila| fila.first().cloned())
+    .flatten()
+    .and_then(|texto| texto.parse().ok())
+    .unwrap_or(0);
+    let conflictos = crate::sync_esquema::consultar(
+        pg_url_local,
+        "SELECT uuid::text, tabla, id_fila, detectado_en::text, \
+         fila_perdedora::text, fila_ganadora::text \
+         FROM sync.conflictos WHERE NOT resuelto ORDER BY detectado_en",
+    )?
+    .into_iter()
+    .map(|fila| ConflictoPendiente {
+        uuid: fila.first().cloned().flatten().unwrap_or_default(),
+        tabla: fila.get(1).cloned().flatten().unwrap_or_default(),
+        id_fila: fila.get(2).cloned().flatten().unwrap_or_default(),
+        detectado_en: fila.get(3).cloned().flatten().unwrap_or_default(),
+        fila_perdedora: fila.get(4).cloned().flatten().unwrap_or_default(),
+        fila_ganadora: fila.get(5).cloned().flatten().unwrap_or_default(),
+    })
+    .collect();
+
+    Ok(EstadoSync {
+        equipo,
+        ultima_corrida,
+        pendientes,
+        tombstones_pendientes,
+        adjuntos_pendientes,
+        conflictos,
+    })
+}
+
+/// La decisión del usuario sobre un conflicto (la «asistida» de la página:
+/// el usuario ve ambas filas y elige — el motor ejecuta su elección).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum DecisionConflicto {
+    /// El LWW ya decidió y el usuario lo confirma: la fila queda como está,
+    /// el conflicto se marca resuelto. Nada viaja.
+    MantenerGanadora,
+    /// El usuario decide que el PERDEDOR era lo correcto: la fila perdedora
+    /// se reescribe como escritura NUEVA (captura activa → marca de AHORA)
+    /// y en la próxima corrida GANA en todo el territorio por ser la más
+    /// nueva. Si el perdedor era un borrado, se APLICA el borrado.
+    RestaurarPerdedora,
+}
+
+/** Valida la FORMA de un uuid (8-4-4-4-12 hex) antes de dejarlo llegar al
+ *  SQL — el uuid viene de la página y jamás se interpola sin más. */
+fn uuid_valido(uuid: &str) -> bool {
+    let bytes = uuid.as_bytes();
+    bytes.len() == 36
+        && [8, 13, 18, 23].iter().all(|pos| bytes[*pos] == b'-')
+        && bytes
+            .iter()
+            .enumerate()
+            .all(|(pos, byte)| [8, 13, 18, 23].contains(&pos) || byte.is_ascii_hexdigit())
+}
+
+/** Ejecuta la decisión del usuario sobre un conflicto, en UNA transacción:
+ *  la escritura (si la hay) y el marcado del conflicto entran juntos — o la
+ *  decisión completa queda o no queda nada. */
+pub fn resolver_conflicto(
+    pg_url_local: &str,
+    uuid: &str,
+    decision: DecisionConflicto,
+) -> Result<(), String> {
+    if !uuid_valido(uuid) {
+        return Err("el identificador del conflicto no tiene forma de uuid".into());
+    }
+    let dsn = analizar_dsn(pg_url_local)?;
+    let mut cliente = ClientePg::conectar(&dsn, &dsn.base)?;
+    cliente
+        .consultar("SET TimeZone = 'UTC'")
+        .map_err(|fallo| fallo.to_string())?;
+
+    // El conflicto a resolver (con SUS dos filas: la decisión se ejecuta con
+    // los datos que la página mostró, no con una relectura del negocio).
+    let fila_conflicto = cliente
+        .consultar(&format!(
+            "SELECT tabla, id_fila, fila_perdedora::text \
+             FROM sync.conflictos WHERE uuid = {} AND NOT resuelto",
+            entrecomillar_literal(uuid)?
+        ))
+        .map_err(|fallo| fallo.to_string())?
+        .filas
+        .first()
+        .cloned()
+        .ok_or_else(|| "el conflicto no existe o ya está resuelto".to_string())?;
+    let tabla = fila_conflicto
+        .first()
+        .cloned()
+        .flatten()
+        .unwrap_or_default();
+    let id_fila = fila_conflicto.get(1).cloned().flatten().unwrap_or_default();
+    let perdedora = fila_conflicto.get(2).cloned().flatten().unwrap_or_default();
+
+    let mut script = String::from("BEGIN;\n");
+    match decision {
+        DecisionConflicto::MantenerGanadora => {
+            // La fila ya está como el LWW decidió — la decisión del usuario
+            // solo archiva el conflicto (nada viaja: es la confirmación).
+            script.push_str(&format!(
+                "UPDATE sync.conflictos SET resuelto = true WHERE uuid = {};\n",
+                entrecomillar_literal(uuid)?
+            ));
+        }
+        DecisionConflicto::RestaurarPerdedora => {
+            // La marca del borrado perdedor es BOOLEANA («__borrada__»: true
+            // — la clave, no un valor textual): la detección mira la CLAVE,
+            // que la forma la produce el propio motor.
+            if perdedora.contains("\"__borrada__\"") {
+                // El perdedor era un BORRADO: restaurarlo es aplicarlo (con
+                // captura ACTIVA: el disparador deja el tombstone pendiente
+                // y retira el upsert de la fila — viaja como cualquier
+                // borrado del usuario).
+                script.push_str(&format!(
+                    "DELETE FROM {} WHERE \"id\" = {};\n",
+                    tabla,
+                    entrecomillar_literal(&id_fila)?
+                ));
+            } else {
+                // La fila perdedora COMPLETA como escritura nueva: el upsert
+                // canónico del motor (jsonb_populate_record castéa los
+                // tipos) pero CON captura activa — la firma el PG de ahora.
+                // La tabla ya es del conjunto (la produjo el propio motor).
+                let mut cache = HashMap::new();
+                let columnas = columnas_de(&mut cliente, &mut cache, &tabla)?;
+                let lista: Vec<String> = columnas
+                    .iter()
+                    .map(|c| entrecomillar_identificador(c))
+                    .collect::<Result<Vec<_>, _>>()?;
+                let no_id: Vec<String> = columnas
+                    .iter()
+                    .filter(|c| c.as_str() != "id")
+                    .map(|c| entrecomillar_identificador(c))
+                    .collect::<Result<Vec<_>, _>>()?;
+                let sets: Vec<String> = no_id
+                    .iter()
+                    .map(|c| format!("{c} = EXCLUDED.{c}"))
+                    .collect();
+                script.push_str(&format!(
+                    "INSERT INTO {} ({}) \
+                     SELECT {} FROM jsonb_populate_record(null::{}, {}::jsonb) \
+                     ON CONFLICT (\"id\") DO UPDATE SET {};\n\
+                     DELETE FROM sync.tombstones WHERE tabla = {} AND id_fila = {};\n",
+                    tabla,
+                    lista.join(", "),
+                    lista.join(", "),
+                    tabla,
+                    entrecomillar_literal(&perdedora)?,
+                    sets.join(", "),
+                    entrecomillar_literal(&tabla)?,
+                    entrecomillar_literal(&id_fila)?
+                ));
+            }
+            script.push_str(&format!(
+                "UPDATE sync.conflictos SET resuelto = true WHERE uuid = {};\n",
+                entrecomillar_literal(uuid)?
+            ));
+        }
+    }
+    script.push_str("COMMIT;");
+    cliente
+        .consultar(&script)
+        .map_err(|fallo| fallo.to_string())?;
+    cliente.terminar();
+    Ok(())
+}
+
+impl ResumenCorrida {
+    /// El resumen en una línea legible (lo que «Sincronizar ahora» pinta al
+    /// terminar): los conteos por canal con sus nombres en español.
+    pub fn a_texto(&self) -> String {
+        let mut partes = vec![
+            format!(
+                "gestión: {} aplicadas, {} omitidas, {} conflictos",
+                self.gestion.aplicadas, self.gestion.omitidas, self.gestion.conflictos
+            ),
+            format!("borrados: {}", self.gestion_tombstones),
+            format!(
+                "controlobra: {} aplicadas, {} omitidas, {} conflictos",
+                self.controlobra.aplicadas, self.controlobra.omitidas, self.controlobra.conflictos
+            ),
+        ];
+        match &self.catalogo {
+            Some(ResultadoCatalogo::SinBase) => {
+                partes.push("catálogo: sin base todavía (nace con la carga de E.5)".into())
+            }
+            Some(ResultadoCatalogo::AlDia { servidor }) => {
+                partes.push(format!("catálogo: al día (versión {servidor})"))
+            }
+            Some(ResultadoCatalogo::Actualizada {
+                version_base,
+                novedades,
+            }) => partes.push(format!(
+                "catálogo: actualizado a la versión {version_base} ({novedades} novedades)"
+            )),
+            None => {}
+        }
+        partes.push(format!(
+            "adjuntos: {} subidas, {} pendientes, {} errores",
+            self.adjuntos.subidas, self.adjuntos.pendientes, self.adjuntos.errores
+        ));
+        partes.join(" · ")
+    }
+}
+
+// =============================================================================
+// EL DISPARADOR AUTOMÁTICO (diseño §9) — corridas periódicas tras
+// SIDECAR_LISTO, con backoff y sin solapes
+// =============================================================================
+
+/// La política de esperas del disparador (§9: «espera posterior a
+/// SIDECAR_LISTO, jamás durante el arranque crítico; backoff entre
+/// corridas»). Los valores de producto; las pruebas inyectan milisegundos.
+#[derive(Debug, Clone)]
+pub struct ConfigDisparador {
+    /// La espera tras SIDECAR_LISTO antes de la PRIMERA corrida (el arranque
+    /// crítico ya terminó — el runtime sirve; no competir con él por la base).
+    pub primera_espera: std::time::Duration,
+    /// La espera entre corridas cuando la anterior TERMINÓ BIEN.
+    pub intervalo_exito: std::time::Duration,
+    /// La primera espera de backoff tras un fallo (con red caída, la corrida
+    /// falla rápido por conexión — reintentar antes que con éxito no duele).
+    pub espera_inicial_fallo: std::time::Duration,
+    /// El tope del backoff (la espera nunca pasa de aquí).
+    pub tope_fallo: std::time::Duration,
+}
+
+impl Default for ConfigDisparador {
+    fn default() -> Self {
+        Self {
+            primera_espera: std::time::Duration::from_secs(30),
+            intervalo_exito: std::time::Duration::from_secs(5 * 60),
+            espera_inicial_fallo: std::time::Duration::from_secs(60),
+            tope_fallo: std::time::Duration::from_secs(15 * 60),
+        }
+    }
+}
+
+/// La espera que sigue a una corrida, según cómo le fue (la función pura que
+/// las unitarias fijan): 0 fallos → el intervalo de éxito; n fallos →
+/// inicial × 2^(n-1) con tope (60 s, 2 min, 4 min, 8 min, 15, 15…).
+fn proxima_espera(cfg: &ConfigDisparador, fallos_consecutivos: u32) -> std::time::Duration {
+    if fallos_consecutivos == 0 {
+        return cfg.intervalo_exito;
+    }
+    let factores = (fallos_consecutivos - 1).min(16); // a partir de 2^16 el tope manda igual
+    let espera = cfg.espera_inicial_fallo.saturating_mul(1u32 << factores);
+    espera.min(cfg.tope_fallo)
+}
+
+/// El disparador automático: un hilo con su cancelación (cooperativa: el
+/// bucle la consulta entre tramos de sueño y ANTES de cada corrida — una
+/// corrida ya en vuelo termina con sus propios topes, nunca se aborta a
+//  mitad, que es justo lo que la transacción por lote hace atómico).
+pub struct DisparadorSync {
+    cancelacion: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    hilo: Option<std::thread::JoinHandle<()>>,
+}
+
+impl DisparadorSync {
+    /// Lanza el bucle automático. La `llave` es la MISMA del «Sincronizar
+    /// ahora» (try_lock: si el usuario corre una manual, la automática de
+    /// ESA vuelta se salta — «jamás una corrida automática mientras una
+    /// vive», §9) — la creación de la llave es del caller (la cáscara la
+    /// guarda en su estado y el comando manual la comparte).
+    pub fn lanzar(
+        cfg_sync: ConfigSync,
+        politica: ConfigDisparador,
+        llave: std::sync::Arc<std::sync::Mutex<()>>,
+    ) -> Self {
+        let cancelacion = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let bandera = cancelacion.clone();
+        let hilo = std::thread::spawn(move || {
+            // La espera posterior a SIDECAR_LISTO: dormida por tramos con
+            // consulta de cancelación (la conmutación de territorio no
+            // espera al disparador — lo cancela y este muere solo).
+            if dormir_cancelable(politica.primera_espera, &bandera) {
+                return;
+            }
+            let mut fallos: u32 = 0;
+            loop {
+                // El try_lock es TODO el mutex de §9: si el manual vive (o
+                // una corrida anterior no soltó), esta vuelta se salta sin
+                // error — la próxima vuelve a intentar.
+                if let Ok(_toma) = llave.try_lock() {
+                    match sincronizar(&cfg_sync) {
+                        Ok(_) => fallos = 0,
+                        Err(_) => fallos += 1,
+                    }
+                }
+                if dormir_cancelable(proxima_espera(&politica, fallos), &bandera) {
+                    return;
+                }
+            }
+        });
+        Self {
+            cancelacion,
+            hilo: Some(hilo),
+        }
+    }
+
+    /** Cancela el bucle (cooperativo) y espera su hilo — el cierre limpio
+     *  de la cáscara; la conmutación usa solo la cancelación sin join. */
+    pub fn detener(mut self) {
+        self.cancelacion
+            .store(true, std::sync::atomic::Ordering::Relaxed);
+        if let Some(hilo) = self.hilo.take() {
+            let _ = hilo.join();
+        }
+    }
+
+    /** La bandera de cancelación (para cancelar SIN esperar el hilo — la
+     *  conmutación de territorio: el disparador viejo muere solo y el nuevo
+     *  no solapa corridas porque comparten la llave). */
+    pub fn cancelacion(&self) -> std::sync::Arc<std::sync::atomic::AtomicBool> {
+        self.cancelacion.clone()
+    }
+
+    /** ¿El bucle sigue vivo? (false = cancelado o nunca lanzado — lo que la
+     *  página pinta como «sincronización automática: apagada»). */
+    pub fn cancelado(&self) -> bool {
+        self.cancelacion.load(std::sync::atomic::Ordering::Relaxed)
+    }
+}
+
+impl Drop for DisparadorSync {
+    fn drop(&mut self) {
+        // Nadie debería olvidar un disparador vivo: al soltarlo sin detener
+        // (un early return de la cáscara), la cancelación cooperativa apaga
+        // el bucle en su próximo tramo de sueño — el hilo muere solo.
+        self.cancelacion
+            .store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
+/** Duerme el total por tramos consultando la cancelación: true = cancelado
+ *  (terminar YA), false = el total transcurrió. */
+fn dormir_cancelable(
+    total: std::time::Duration,
+    cancelacion: &std::sync::Arc<std::sync::atomic::AtomicBool>,
+) -> bool {
+    let tramo = std::time::Duration::from_millis(100);
+    let mut restante = total;
+    while restante > std::time::Duration::ZERO {
+        if cancelacion.load(std::sync::atomic::Ordering::Relaxed) {
+            return true;
+        }
+        let paso = tramo.min(restante);
+        std::thread::sleep(paso);
+        restante -= paso;
+    }
+    cancelacion.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Arma la ConfigSync de UNA corrida desde el perfil activo (la ÚNICA forma
+/// de armado — el comando manual y el disparador usan la MISMA pieza, sin
+/// caminos paralelos): la base local del perfil, SU extremo remoto si lo
+/// tiene, el almacén de adjuntos del territorio y las credenciales de la
+/// nube SOLO si el perfil las pidió (adjuntos_nube — la nube jamás se pide
+/// por defecto).
+pub fn config_del_perfil(
+    dir_config: &std::path::Path,
+    perfil: &crate::perfiles::Perfil,
+) -> ConfigSync {
+    ConfigSync {
+        pg_url_local: perfil.url_base.clone(),
+        pg_url_remota: perfil.endpoint_neon.clone().unwrap_or_default(),
+        dir_adjuntos: dir_adjuntos_del_territorio(dir_config, &perfil.url_base),
+        cloudinary: if perfil.adjuntos_nube {
+            perfil.cloudinary.clone()
+        } else {
+            None
+        },
+    }
+}
+
+/// El almacén de adjuntos del territorio: la MISMA carpeta que el sidecar
+/// fija por perfil (D.4: <config>/adjuntos/<territorio>, con el nombre salido
+/// de la MISMA URL de la base) — si la URL no trae un nombre de base apto,
+/// no hay almacén (el motor del canal de adjuntos lo trata como canal
+/// desconectado, igual que el sidecar).
+pub fn dir_adjuntos_del_territorio(
+    dir_config: &std::path::Path,
+    pg_url: &str,
+) -> Option<std::path::PathBuf> {
+    // La base EXPLÍCITA de la URL — NO el relleno por defecto del DSN (que
+    // ponnía el nombre del usuario): sin base en la URL, el sidecar tampoco
+    // pone almacén, y aquí se replica SU decisión exacta.
+    let despues_de_autoridad = pg_url.split('@').next_back()?;
+    let camino = despues_de_autoridad.split(['?', '#']).next()?;
+    let base = camino.rsplit_once('/')?.1;
+    // La MISMA forma que el sidecar exige (territorioDeUrl): el nombre de la
+    // base, en minúsculas/dígitos/guiones — los nombres de base del
+    // territorio la cumplen (isla_juventud, cayo_largo…).
+    let apto = !base.is_empty()
+        && base.len() <= 63
+        && base
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '-');
+    if apto {
+        Some(dir_config.join("adjuntos").join(base))
+    } else {
+        None
+    }
+}
+
+// ---------- pruebas unitarias (las puras; las de comportamiento son tests/) ----
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    #[test]
+    fn el_backoff_del_disparador_dobla_y_tiene_tope() {
+        let politica = ConfigDisparador {
+            primera_espera: std::time::Duration::from_secs(30),
+            intervalo_exito: std::time::Duration::from_secs(300),
+            espera_inicial_fallo: std::time::Duration::from_secs(60),
+            tope_fallo: std::time::Duration::from_secs(900),
+        };
+        // El éxito vuelve al intervalo de siempre (§9: backoff solo al fallo).
+        assert_eq!(
+            proxima_espera(&politica, 0),
+            std::time::Duration::from_secs(300)
+        );
+        // El fallo dobla: 60 s, 2 min, 4 min, 8 min…
+        assert_eq!(
+            proxima_espera(&politica, 1),
+            std::time::Duration::from_secs(60)
+        );
+        assert_eq!(
+            proxima_espera(&politica, 2),
+            std::time::Duration::from_secs(120)
+        );
+        assert_eq!(
+            proxima_espera(&politica, 3),
+            std::time::Duration::from_secs(240)
+        );
+        assert_eq!(
+            proxima_espera(&politica, 4),
+            std::time::Duration::from_secs(480)
+        );
+        // …y nunca pasa del tope (15 min), por muchos fallos que se acumulen.
+        assert_eq!(
+            proxima_espera(&politica, 5),
+            std::time::Duration::from_secs(900)
+        );
+        assert_eq!(
+            proxima_espera(&politica, 50),
+            std::time::Duration::from_secs(900)
+        );
+        // El tope menor que la inicial se respeta igual (la configuración
+        // de pruebas usa topes chicos: el mínimo manda).
+        let corta = ConfigDisparador {
+            tope_fallo: std::time::Duration::from_secs(10),
+            ..politica.clone()
+        };
+        assert_eq!(
+            proxima_espera(&corta, 1),
+            std::time::Duration::from_secs(10)
+        );
+    }
+
+    #[test]
+    fn el_uuid_del_conflicto_se_valida_antes_del_sql() {
+        assert!(uuid_valido("c080d7bc-2321-46a7-91e8-997a3ffd2903"));
+        // La forma exacta 8-4-4-4-12 hex: todo lo demás se rechaza ANTES de
+        // llegar al SQL (el uuid viene de la página — nunca se interpola
+        // sin validar, aunque vaya entrecomillado).
+        assert!(!uuid_valido("c080d7bc-2321-46a7-91e8-997a3ffd290")); // 11 al final
+        assert!(!uuid_valido("c080d7bc232146a791e8997a3ffd2903")); // sin guiones
+        assert!(!uuid_valido("c080d7bc-2321-46a7-91e8-997a3ffd29g3")); // no hex
+        assert!(!uuid_valido("'; DROP TABLE sync.conflictos; --")); // inyección
+        assert!(!uuid_valido(""));
+    }
+
+    #[test]
+    fn el_almacen_de_adjuntos_sigue_la_misma_forma_del_sidecar() {
+        let config = std::path::Path::new("/config");
+        // La base del territorio, tal cual el sidecar la acepta.
+        assert_eq!(
+            dir_adjuntos_del_territorio(config, "postgresql://suite@127.0.0.1:5432/isla_juventud"),
+            Some(config.join("adjuntos").join("isla_juventud"))
+        );
+        // Mayúsculas, puntos o vacío: sin almacén (el canal de adjuntos lo
+        // trata como desconectado — la MISMA decisión del sidecar, D.4).
+        assert_eq!(
+            dir_adjuntos_del_territorio(config, "postgresql://suite@127.0.0.1:5432/Isla.Juventud"),
+            None
+        );
+        assert_eq!(
+            dir_adjuntos_del_territorio(config, "postgresql://suite@127.0.0.1:5432/"),
+            None
+        );
+    }
+
+    #[test]
+    fn el_resumen_en_texto_nombra_los_canales_en_espanol() {
+        let resumen = ResumenCorrida {
+            gestion: ConteoCanal {
+                enviadas: 4,
+                aplicadas: 3,
+                omitidas: 1,
+                conflictos: 2,
+            },
+            gestion_tombstones: 1,
+            controlobra: ConteoCanal {
+                enviadas: 5,
+                aplicadas: 5,
+                omitidas: 0,
+                conflictos: 0,
+            },
+            catalogo: Some(ResultadoCatalogo::Actualizada {
+                version_base: 4,
+                novedades: 12,
+            }),
+            adjuntos: ConteoAdjuntos {
+                pendientes: 1,
+                subidas: 2,
+                errores: 0,
+            },
+        };
+        let texto = resumen.a_texto();
+        assert!(
+            texto.contains("gestión: 3 aplicadas"),
+            "el texto no nombra la gestión: {texto}"
+        );
+        assert!(
+            texto.contains("borrados: 1"),
+            "el texto no nombra los borrados: {texto}"
+        );
+        assert!(
+            texto.contains("catálogo: actualizado a la versión 4 (12 novedades)"),
+            "el texto no nombra el catálogo: {texto}"
+        );
+        assert!(
+            texto.contains("adjuntos: 2 subidas"),
+            "el texto no nombra los adjuntos: {texto}"
+        );
+        // El catálogo sin base (el hallazgo de E.3: las tablas nacen en E.5).
+        let sin_base = ResumenCorrida {
+            catalogo: Some(ResultadoCatalogo::SinBase),
+            ..ResumenCorrida::default()
+        };
+        assert!(sin_base.a_texto().contains("sin base todavía"));
+    }
+
+    #[test]
+    fn la_config_del_perfil_respeta_la_bandera_de_la_nube() {
+        // Las URLs de prueba JAMÁS llevan credencial inline (directriz 2: el
+        // job «secretos» caza el patrón usuario:clave@ — y con razón). Esta
+        // prueba verifica el ARMADO, no la conexión: la forma sin credencial
+        // es la que debe transportar.
+        let mut perfil = crate::perfiles::Perfil {
+            id: "isla-de-la-juventud".into(),
+            nombre: "Isla de la Juventud".into(),
+            url_base: "postgresql://suite@127.0.0.1:5432/isla_juventud".into(),
+            endpoint_neon: Some(
+                "postgresql://ep-prueba.aws.neon.tech/neondb?sslmode=require".into(),
+            ),
+            adjuntos_nube: false,
+            cloudinary: Some(CredencialesNube {
+                nube: "nube-de-prueba".into(),
+                clave_api: "clave".into(),
+                secreto_api: "secreto".into(),
+            }),
+            creado_en: "2027-01-02T00:00:00Z".into(),
+            activado_en: None,
+        };
+        let config = std::path::Path::new("/config");
+        // La nube APAGADA jamás viaja en la ConfigSync aunque haya credenciales
+        // (la decisión diferida de D.4: la nube no se pide por defecto).
+        let cfg = config_del_perfil(config, &perfil);
+        assert_eq!(cfg.pg_url_remota, perfil.endpoint_neon.clone().unwrap());
+        assert_eq!(cfg.cloudinary, None);
+        assert_eq!(
+            cfg.dir_adjuntos,
+            Some(config.join("adjuntos").join("isla_juventud"))
+        );
+        // Encendida: las credenciales del perfil viajan.
+        perfil.adjuntos_nube = true;
+        assert!(config_del_perfil(config, &perfil).cloudinary.is_some());
+        // Sin extremo remoto: la URL remota queda vacía (el comando de la
+        // cáscara lo traduce a «sin extremo configurado» ANTES de correr).
+        perfil.endpoint_neon = None;
+        assert_eq!(config_del_perfil(config, &perfil).pg_url_remota, "");
+    }
 }

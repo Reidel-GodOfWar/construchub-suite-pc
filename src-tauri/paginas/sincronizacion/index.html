@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<!-- =============================================================================
+     SINCRONIZACIÓN — página local de la cáscara (PC-F-E.4)
+     QUÉ HACE: la superficie de usuario del motor de sincronización territorial
+     (PC-F-E.3): el estado del territorio (identidad, extremo remoto, última
+     corrida), la cola pendiente visible (lo que espera por la próxima corrida)
+     y los CONFLICTOS con decisión asistida — el usuario ve ambas filas lado a
+     lado y elige: mantener la ganadora (el LWW ya decidió) o restaurar la
+     perdedora (vuelve como escritura nueva y gana por ser la más nueva).
+     POR QUÉ página LOCAL y no dentro de la suite: la suite NO se toca
+     (ADR-0004) — el pegamento del escritorio vive en la cáscara, y sus
+     comandos IPC solo los invocan estas páginas (guarda de origen de
+     comandos.rs: la suite servida en 127.0.0.1 no puede manipular el sync).
+     CONVENCIÓN: cero inline y cero externo (CSP 'self'), español de Cuba,
+     confirmación de DOS clics en el propio botón para las decisiones que
+     escriben (el patrón de la página de respaldo).
+     ============================================================================= -->
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Sincronización del territorio — ConstrucHub Suite PC</title>
+    <link rel="stylesheet" href="sincronizacion.css" />
+    <link rel="icon" type="image/svg+xml" href="../arranque/logo.svg" />
+  </head>
+  <body>
+    <main class="sync">
+      <h1>Sincronización del territorio</h1>
+      <p class="sync-intro">
+        Cuando hay red, la base de este territorio y el Neon del territorio se
+        replican en ambas direcciones. Si dos equipos editan la misma fila, la
+        versión más nueva gana y la otra queda aquí, archivada — nunca se
+        pierde en silencio.
+      </p>
+
+      <!-- El retrato del territorio: identidad, extremo y disparador. -->
+      <section class="sync-panel" id="retrato" hidden>
+        <h2>Territorio</h2>
+        <dl class="sync-datos">
+          <div>
+            <dt>Nombre</dt>
+            <dd id="territorio">—</dd>
+          </div>
+          <div>
+            <dt>Este equipo</dt>
+            <dd><code id="equipo">—</code></dd>
+          </div>
+          <div>
+            <dt>Extremo remoto</dt>
+            <dd id="remoto">—</dd>
+          </div>
+          <div>
+            <dt>Automática</dt>
+            <dd id="automatico">—</dd>
+          </div>
+        </dl>
+        <p class="sync-ayuda" id="sin-extremo" hidden>
+          Este territorio no tiene extremo de sincronización: es 100 % local.
+          Se vincula en la página de «Territorios…» del menú.
+        </p>
+      </section>
+
+      <!-- La acción del usuario: una corrida AHORA (comparte llave con el
+           automático: si otra vive, se le dice — sin colas). -->
+      <section class="sync-panel">
+        <h2>Sincronizar ahora</h2>
+        <p class="sync-ayuda">
+          Corre una sincronización completa: gestión, control de obra, catálogo
+          y adjuntos, en ambas direcciones.
+        </p>
+        <button type="button" id="sincronizar" class="sync-accion">
+          Sincronizar ahora
+        </button>
+        <p id="resultado" class="sync-resultado" hidden></p>
+      </section>
+
+      <!-- La traza de la última corrida: cuándo, qué movió, si falló. -->
+      <section class="sync-panel">
+        <h2>Última corrida</h2>
+        <p id="ultima" class="sync-ultima">Aún no se ha sincronizado.</p>
+      </section>
+
+      <!-- La cola visible: lo que espera por la próxima corrida. -->
+      <section class="sync-panel">
+        <h2>Cola pendiente</h2>
+        <p id="cola-vacio" class="sync-ayuda">
+          Nada pendiente: la última corrida dejó la cola vacía.
+        </p>
+        <ul id="cola" class="sync-cola"></ul>
+      </section>
+
+      <!-- El corazón de la sección: los conflictos con decisión asistida. -->
+      <section class="sync-panel">
+        <h2>Conflictos</h2>
+        <p id="conflictos-vacio" class="sync-ayuda">
+          Sin conflictos pendientes. Cuando dos equipos editen la misma fila,
+          aquí aparecerá la decisión.
+        </p>
+        <div id="conflictos" class="sync-conflictos"></div>
+      </section>
+
+      <p id="error" class="sync-error" hidden></p>
+
+      <nav class="sync-nav">
+        <a href="#" id="volver">Volver a la suite</a>
+      </nav>
+    </main>
+    <script src="sincronizacion.js" defer></script>
+  </body>
+</html>

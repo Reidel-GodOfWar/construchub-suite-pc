@@ -1,0 +1,327 @@
+/* =============================================================================
+   SINCRONIZACIÓN — estilos de la página del sync territorial (PC-F-E.4)
+   =============================================================================
+   QUÉ: apariencia del panel de sincronización de la cáscara: el retrato del
+   territorio (identidad, extremo, disparador), la acción manual, la última
+   corrida, la cola pendiente y — el corazón de la sección — los CONFLICTOS
+   con decisión asistida: la fila ganadora y la perdedora LADO A LADO (el
+   usuario decide con los datos a la vista).
+   POR QUÉ lado a lado: el criterio de la sección son «escenarios de
+   conflicto resueltos con evidencia» — la evidencia es VER las dos
+   versiones antes de elegir, con los campos que difieren visibles. La
+   decisión que escribe (restaurar la perdedora) exige DOS clics, como la
+   restauración del respaldo: son las dos acciones que cambian el dato.
+   CONVENCIÓN: clases prefijadas con «sync-»; misma identidad visual de las
+   páginas hermanas (azul profundo de la marca, acento ámbar de obra — la
+   familia de pantallas de la CÁSCARA); cero estilos inline (la CSP) y sin
+   recursos remotos.
+   ========================================================================== */
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+}
+
+body {
+  background: #0e2a47;
+  color: #f4f7fb;
+  font-family: "Segoe UI", "Tahoma", system-ui, sans-serif;
+}
+
+.sync {
+  max-width: 860px;
+  margin: 0 auto;
+  padding: 36px 40px 24px 40px;
+}
+
+.sync h1 {
+  margin: 0 0 8px 0;
+  font-size: 26px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+}
+
+.sync-intro {
+  margin: 0 0 26px 0;
+  font-size: 15px;
+  line-height: 1.55;
+  color: #c9d7e8;
+}
+
+/* El panel genérico: cada sección de la página es una tarjeta con su
+   encabezado ámbar (la jerarquía visual de las hermanas). */
+.sync-panel {
+  background: #132f52;
+  border: 1px solid #1d4270;
+  border-radius: 10px;
+  padding: 18px 22px;
+  margin: 0 0 18px 0;
+}
+
+.sync-panel h2 {
+  margin: 0 0 12px 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: #ffd48a;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+}
+
+/* El retrato del territorio: pares término-dato en dos columnas. */
+.sync-datos {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 24px;
+  margin: 0;
+}
+
+.sync-datos dt {
+  font-size: 12px;
+  color: #9db4d0;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin: 0 0 2px 0;
+}
+
+.sync-datos dd {
+  margin: 0;
+  font-size: 15px;
+}
+
+.sync-datos code {
+  font-family: "Cascadia Mono", "Consolas", monospace;
+  color: #ffd48a;
+  font-size: 13px;
+}
+
+.sync-ayuda {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: #c9d7e8;
+}
+
+/* La acción manual: el botón grande de la página. */
+.sync-accion {
+  font: inherit;
+  font-weight: 600;
+  font-size: 16px;
+  color: #0e2a47;
+  background: #f6a21b;
+  border: none;
+  border-radius: 8px;
+  padding: 10px 22px;
+  cursor: pointer;
+}
+
+.sync-accion:hover:not(:disabled) {
+  background: #ffb640;
+}
+
+.sync-accion:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+
+.sync-resultado {
+  margin: 14px 0 0 0;
+  padding: 10px 14px;
+  background: #0d2a1f;
+  border: 1px solid #1f5c3d;
+  border-radius: 8px;
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.sync-ultima {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.sync-ultima code {
+  font-family: "Cascadia Mono", "Consolas", monospace;
+  color: #ffd48a;
+  font-size: 12.5px;
+}
+
+/* La cola: fila por tabla con su conteo, y las tres cifras transversales. */
+.sync-cola {
+  list-style: none;
+  margin: 12px 0 0 0;
+  padding: 0;
+}
+
+.sync-cola li {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 7px 2px;
+  border-bottom: 1px solid #1d4270;
+  font-size: 13.5px;
+}
+
+.sync-cola li:last-child {
+  border-bottom: none;
+}
+
+.sync-cola code {
+  font-family: "Cascadia Mono", "Consolas", monospace;
+  color: #ffd48a;
+  font-size: 12.5px;
+}
+
+/* El conflicto: la tarjeta con las dos filas lado a lado (la evidencia) y
+   los dos botones de la decisión. La ganadora lleva el borde verde suave y
+   la perdedora el ámbar de «revisar» — el color guía la lectura. */
+.sync-conflicto {
+  background: #0f2740;
+  border: 1px solid #1d4270;
+  border-radius: 10px;
+  padding: 16px 18px;
+  margin: 0 0 16px 0;
+}
+
+.sync-conflicto-encabezado {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 12px 0;
+  font-size: 13px;
+  color: #9db4d0;
+}
+
+.sync-conflicto-encabezado code {
+  font-family: "Cascadia Mono", "Consolas", monospace;
+  color: #ffd48a;
+}
+
+.sync-filas {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+@media (max-width: 640px) {
+  .sync-filas {
+    grid-template-columns: 1fr;
+  }
+}
+
+.sync-fila {
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.sync-fila h3 {
+  margin: 0 0 8px 0;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.sync-fila-ganadora {
+  background: #0d2a1f;
+  border: 1px solid #1f5c3d;
+}
+
+.sync-fila-ganadora h3 {
+  color: #7ed8a4;
+}
+
+.sync-fila-perdedora {
+  background: #2d2410;
+  border: 1px solid #6b5417;
+}
+
+.sync-fila-perdedora h3 {
+  color: #ffd48a;
+}
+
+.sync-fila dl {
+  margin: 0;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 10px;
+}
+
+.sync-fila dt {
+  color: #9db4d0;
+  font-family: "Cascadia Mono", "Consolas", monospace;
+  font-size: 11.5px;
+}
+
+.sync-fila dd {
+  margin: 0;
+  font-family: "Cascadia Mono", "Consolas", monospace;
+  font-size: 11.5px;
+  word-break: break-all;
+}
+
+/* La decisión: dos botones — el conservador (mantener) discreto y el que
+   escribe (restaurar) con la confirmación de DOS clics al estilo respaldo. */
+.sync-decision {
+  display: flex;
+  gap: 10px;
+  margin: 14px 0 0 0;
+  flex-wrap: wrap;
+}
+
+.sync-boton {
+  font: inherit;
+  font-size: 13.5px;
+  border-radius: 8px;
+  padding: 8px 16px;
+  cursor: pointer;
+  border: 1px solid #1d4270;
+  background: #16345c;
+  color: #f4f7fb;
+}
+
+.sync-boton:hover:not(:disabled) {
+  background: #1d4270;
+}
+
+.sync-boton:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+
+.sync-boton[data-confirmando="1"] {
+  background: #f6a21b;
+  border-color: #f6a21b;
+  color: #0e2a47;
+  font-weight: 600;
+}
+
+.sync-error {
+  margin: 4px 0 14px 0;
+  padding: 10px 14px;
+  background: #3a1414;
+  border: 1px solid #7a2a2a;
+  border-radius: 8px;
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.sync-nav {
+  margin-top: 8px;
+  text-align: center;
+}
+
+.sync-nav a {
+  color: #9db4d0;
+  font-size: 14px;
+  text-decoration: none;
+  border-bottom: 1px dotted #9db4d0;
+}
+
+.sync-nav a:hover {
+  color: #ffd48a;
+  border-bottom-color: #ffd48a;
+}

@@ -403,6 +403,22 @@ registra la excepción consciente.
   la captura en su transacción (`SET LOCAL sync.captura = off`) para no
   rebotar lo que acaba de llegar — eco del pull, no bucle infinito).
 
+> **Concreción de PC-F-E.4:** el disparador existe como
+> `DisparadorSync` en el motor (todo el bucle: esperas, backoff y llave —
+> la cáscara solo lo arma, lo tumba en la conmutación y lo detiene en el
+> cierre). Sus valores: primera espera **30 s** tras SIDECAR_LISTO,
+> intervalo de éxito **5 min**, backoff de fallo **60 s doblando hasta
+> 15 min** (pruebas inyectables por `ConfigDisparador`). El «mutex por
+> perfil» es un **try_lock compartido** entre el manual y el automático:
+> si una corrida vive, el manual se lo dice al usuario («ya hay una
+> sincronización en curso») y el automático se salta ESA vuelta sin error
+> y retoma al soltar — sin esperas ni colas. La cancelación es
+> **cooperativa** (el bucle consulta la bandera entre tramos de sueño de
+> 100 ms y antes de cada corrida: una corrida en vuelo termina con sus
+> propios topes, jamás se aborta a mitad). Y el disparador solo se arma
+> si el perfil trae extremo remoto: un territorio 100 % local no tiene
+> nada que sincronizar automáticamente.
+
 ## 10. Trazabilidad con `@suite/sync` (los puertos, espejados)
 
 | Pieza de `@suite/sync` (pin) | Espejo en el motor Rust | Dónde |

@@ -194,6 +194,9 @@ function validarEstructura() {
     'src-tauri/paginas/respaldo/index.html',
     'src-tauri/paginas/respaldo/respaldo.css',
     'src-tauri/paginas/respaldo/respaldo.js',
+    'src-tauri/paginas/sincronizacion/index.html',
+    'src-tauri/paginas/sincronizacion/sincronizacion.css',
+    'src-tauri/paginas/sincronizacion/sincronizacion.js',
     'src-tauri/paginas/fallo-arranque/index.html',
     'src-tauri/paginas/fallo-base/index.html',
     'src-tauri/paginas/fallo-perfiles/index.html',
@@ -247,6 +250,7 @@ function validarEstructura() {
     'src-tauri/orquestacion/tests/adjuntos.rs',
     'src-tauri/orquestacion/tests/sync_esquema.rs',
     'src-tauri/orquestacion/tests/sync.rs',
+    'src-tauri/orquestacion/tests/sync_ui.rs',
     'src-tauri/orquestacion/tests/comun/mod.rs',
     'src-tauri/orquestacion/tests/auxiliares/sidecar-falso.mjs',
     'src-tauri/orquestacion/tests/auxiliares/sembrar-usuario-gestion.mjs',
@@ -346,6 +350,11 @@ const PATRONES_SECRETOS = [
   [/github_pat_[A-Za-z0-9_]{20,}/, 'token fino de GitHub (github_pat_…)'],
   [/gho_[A-Za-z0-9]{20,}/, 'token OAuth de GitHub (gho_…)'],
   [/napi_[A-Za-z0-9]{20,}/, 'clave de API de Neon (napi_…)'],
+  // La contraseña de base de datos de Neon (npg_…) es CORTA (~12 tras el
+  // prefijo): el patrón genérico de 20+ la dejaba pasar — la lección amarga
+  // de la sesión 19 (una credencial real vivió un push entero como vector
+  // de prueba). 8+ la caza sin falsos positivos conocidos en el árbol.
+  [/npg_[A-Za-z0-9]{8,}/, 'contraseña de base de datos de Neon (npg_…)'],
   [/vcp_[A-Za-z0-9]{20,}/, 'token de Vercel (vcp_…)'],
   [/sk-[A-Za-z0-9]{20,}/, 'clave de API tipo sk-…'],
   [/AKIA[0-9A-Z]{16}/, 'identificador de clave AWS'],
