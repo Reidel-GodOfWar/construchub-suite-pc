@@ -610,7 +610,6 @@ fn armar_disparador_sync(manejador: &AppHandle, dir_config: &std::path::Path) {
 /// compartida con el hilo vigía del motor) y el candado se suelta en cada
 /// ciclo; `esperar_muerte` queda como la puerta del motor para quien pueda
 /// sostener la referencia (las pruebas de C.4 la usan así).
-
 fn armar_vigia_muerte(manejador: AppHandle, cancelacion: Cancelacion, territorio: Option<String>) {
     std::thread::spawn(move || {
         loop {
