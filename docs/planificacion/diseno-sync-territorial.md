@@ -108,11 +108,15 @@ Quien publique versiones nuevas al Neon del territorio es el operador (por la
 carga inicial de E.5 o por la herramienta de publicación que E.2 documente);
 el diseño no exige nada más de esa pieza.
 
-> **Hallazgo de PC-F-E.3:** las migraciones del pin NO crean las tablas del
-> catálogo (nacen con la carga inicial de E.5). El canal del motor trata el
-> 42P01 (undefined_table) como el estado **sin-base** del contrato — reporta
-> y sigue, sin fallar la corrida. La prueba de aceptación crea el DDL
-> simulando la carga para ejercitar el ciclo completo.
+> **Hallazgo de PC-F-E.3, concretado por E.5:** las migraciones del pin NO
+> crean las tablas del catálogo. E.5 las hizo nacer con DDL de **fuente
+> única** (`catalogo_esquema.sql`): el arranque del motor lo instala VACÍO
+> en la base local (paso 2c) y `scripts/primera-carga.mjs` — la herramienta
+> del operador — lo aplica y siembra la semilla empaquetada del pin en el
+> Neon del territorio, con verificación por contrato de conteos y SHA-256.
+> El estado **sin-base** del contrato quedó así: tablas presentes,
+> `VersionBase` vacía; la primera corrida con el origen poblado trae TODO
+> desde el epoch (§5) — y el 42P01 sigue tolerado para las bases viejas.
 
 ## 4. Módulo CONTROLOBRA — transaccional LWW
 
@@ -444,7 +448,7 @@ del paquete (lote caído, idempotencia, orden FK, LWW, tombstones).
 | **E.2 (infra Neon)** | El proyecto Neon del territorio en el linaje del pin (migraciones + vistas puente) + el esquema `sync` bootstrap + la extensión del perfil (credenciales, bandera de adjuntos). Criterio: esquema verificado, sin secretos en repo |
 | **E.3 (el motor)** | `orquestacion/src/sync.rs` (+ `rustls`): los tres canales + adjuntos, corridas, trazas. Criterio: **prueba de ida y vuelta con dos réplicas y red simulada intermitente** |
 | **E.4 (la UI)** | Página de sync (estado por territorio, cola visible, conflictos con decisión asistida) sobre `sync.corridas`/`conflictos`/outbox y comandos IPC. Criterio: escenarios de conflicto resueltos con evidencia |
-| **E.5 (primera carga)** | La carga desde producción si el orquestador la aprueba: es una corrida del motor en modo «todo desde el epoch» con verificación de conteos y SHA-256 (el patrón del respaldo D.3 aplicado al origen) |
+| **E.5 (primera carga)** | **CONSTRUIDA** con las decisiones del orquestador (sesión 20): arranque **limpio** de datos de producción (lo decidido en D.2 se mantiene — no se toca la base de Vercel) y catálogo desde la **semilla empaquetada del pin** (la v39 del PRECONS III). El DDL del catálogo como fuente única (`catalogo_esquema.sql` — el arranque lo instala vacío; `scripts/primera-carga.mjs` lo siembra en el territorio con conteos y SHA-256 verificados por contrato), y la primera corrida del motor en modo «todo desde el epoch» que lo trae entero a cada PC — verificado contra el Neon real (18 797 filas, rustls + SCRAM) |
 
 ## 12. La prueba del criterio E.3 (diseño de la prueba)
 

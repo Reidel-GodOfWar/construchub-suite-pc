@@ -237,6 +237,14 @@ function textoUltima(corrida) {
         partes.push("catálogo: sin base todavía");
       } else if (c.catalogo["al-dia"] !== undefined) {
         partes.push(`catálogo: al día (versión ${c.catalogo["al-dia"]})`);
+      } else if (c.catalogo.cargada !== undefined) {
+        // PC-F-E.5: la primera corrida que trae el catálogo ENTERO del
+        // territorio (todo desde el epoch) — se reporta por su nombre
+        // porque es EL suceso de la sincronización de un PC nuevo.
+        partes.push(
+          `catálogo: PRIMERA CARGA a la versión ${c.catalogo.cargada} ` +
+            `(${c.catalogo.filas} filas)`,
+        );
       } else if (c.catalogo.actualizada !== undefined) {
         partes.push(
           `catálogo: actualizado a la versión ${c.catalogo.actualizada} ` +

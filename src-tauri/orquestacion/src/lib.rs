@@ -156,6 +156,15 @@ pub mod respaldo;
 // lo instala en el arranque (tras migraciones, como D.1 crea y D.2 siembra).
 pub mod sync_esquema;
 
+// PC-F-E.5: las tablas del CATÁLOGO PRECONS que las migraciones del pin no
+// traen (hallazgo de E.3) — el DDL vive en catalogo_esquema.sql (fuente
+// única con la primera carga del operador, scripts/primera-carga.mjs) y
+// este módulo lo instala VACÍO en la base local del perfil: el dato llega
+// con la primera corrida del canal del catálogo (todo desde el epoch).
+// PÚBLICO: la prueba de aceptación (tests/catalogo.rs) usa las mismas
+// puertas que el arranque.
+pub mod catalogo_esquema;
+
 // ---------- utilidades de concurrencia ----------------------------------------
 
 /// Tipo de la orden externa de cancelación (la usa la cáscara cuando el
@@ -385,6 +394,12 @@ pub struct Configuracion {
     /// true; las pruebas del contrato la apagan con las demás — sin base no
     /// hay nada que observar).
     pub esquema_sync: bool,
+    /// ¿Instalar las tablas del catálogo precons? (PC-F-E.5: el DDL que las
+    /// migraciones del pin NO traen — hallazgo de E.3; nacen VACÍAS y el
+    /// dato llega con la primera corrida del canal del catálogo, «todo
+    /// desde el epoch». Producto: true; las pruebas del contrato la apagan
+    /// con las demás — sin base no hay dónde instalar nada).
+    pub catalogo: bool,
     /// Proceso que hace de sidecar (producto: DelRepositorio).
     pub proceso_sidecar: ProcesoSidecar,
     /// Variables de entorno EXTRA del proceso sidecar (se suman a las
@@ -419,6 +434,7 @@ impl Configuracion {
             migraciones: true,
             semilla: true,
             esquema_sync: true,
+            catalogo: true,
             proceso_sidecar: ProcesoSidecar::DelRepositorio,
             entorno_extra: Vec::new(),
             tope_pg: Duration::from_secs(30),
@@ -902,6 +918,30 @@ pub fn arrancar(cfg: &Configuracion, cancelacion: &Cancelacion) -> Result<Maneja
             }
         }
     }
+
+    // 2c. LAS TABLAS DEL CATÁLOGO PRECONS (PC-F-E.5): las migraciones del
+    //     pin no las traen (hallazgo de E.3) y el canal del catálogo las
+    //     espera VACÍAS — el estado «sin-base» del contrato @suite/sync
+    //     es una base con las tablas y VersionBase vacía, y así el primer
+    //     pull del catálogo (todo desde el epoch) tiene dónde aterrizar.
+    //     El DDL es el MISMO archivo que siembra el operador en el Neon
+    //     del territorio (fuente única); el DATO no es del arranque:
+    //     llega con la primera corrida del sync, nunca aquí.
+    if cfg.catalogo {
+        match catalogo_esquema::instalar(&cfg.pg_url) {
+            Ok(instalado) => {
+                registro.agregar(format!(
+                    "· orquestación: catálogo precons listo ({}/{} tablas, la carga inicial llega con el sync)",
+                    instalado.tablas, catalogo_esquema::TABLAS_CATALOGO
+                ));
+            }
+            Err(detalle) => {
+                return Err(Fallo::Configuracion(format!(
+                    "la preparación de las tablas del catálogo falló: {detalle}"
+                )))
+            }
+        }
+    }
     if cancelacion.load(Ordering::Relaxed) {
         return Err(Fallo::Cancelado);
     }
@@ -1215,8 +1255,8 @@ mod pruebas {
         }
         // Sidecar ausente: con las guardas de PG, migraciones y semilla
         // apagadas (la semilla desde PC-F-D.2 es paso de la secuencia y
-        // hablaría con la base), la secuencia llega al lanzamiento y falla
-        // con la ruta que no existe.
+        // hablaría con la base; el catálogo igual desde PC-F-E.5), la
+        // secuencia llega al lanzamiento y falla con la ruta que no existe.
         let mut cfg = Configuracion::nueva(
             "/directorio/que/no/existe",
             "postgresql://u@127.0.0.1:5432/x",
@@ -1224,6 +1264,7 @@ mod pruebas {
         cfg.guarda_pg = false;
         cfg.migraciones = false;
         cfg.semilla = false;
+        cfg.catalogo = false; // desde E.5: sin base no hay dónde instalar el DDL
         match arrancar(&cfg, &cancelacion_nueva()) {
             Err(Fallo::Configuracion(mensaje)) => assert!(mensaje.contains("sidecar")),
             otro => panic!("esperaba Configuracion por sidecar ausente, llegó: {otro:?}"),

@@ -8,6 +8,70 @@ refleja en la vista «Novedades» de la app (directriz 5 de AGENTS.md).
 ## [Sin publicar]
 
 ### Agregado
+- **PC-F-E.5 (primera carga del catálogo) CERRADA — con esto la fase
+  PC-F-E COMPLETA (M5) y el criterio verificado: «conteos y SHA-256
+  coinciden», en DOS planos (la prueba del motor con la SEMILLA REAL y la
+  corrida operativa contra el Neon del territorio recién nacido):**
+  - **Las decisiones del orquestador** (pedidas antes de construir, como
+    manda el plan): el territorio **arranca limpio** de datos de
+    producción (lo decidido en D.2 se mantiene — la base de Vercel no se
+    toca) y el catálogo viene de la **semilla empaquetada del pin**
+    (`precons.json` v39, PRECONS III — MICONS 2025: 39 secciones, 328
+    grupos, 1 583 subgrupos, **16 847 renglones**).
+  - `src-tauri/orquestacion/src/catalogo_esquema.sql` +
+    `catalogo_esquema.rs` — **el DDL que las migraciones del pin NO traen
+    (hallazgo de E.3), por fin con fuente única**: las cinco tablas del
+    catálogo con la forma EXACTA del `schema.prisma` del pin (campos
+    camelCase entrecomillados, `Decimal(12,4)` para los costos). El
+    ARRANQUE lo instala VACÍO en la base local (paso 2c, camino rápido
+    cuando ya existen, bandera `catalogo`) — el estado «sin-base» del
+    contrato @suite/sync quedó así: tablas presentes, `VersionBase`
+    vacía, y el primer pull tiene dónde aterrizar.
+  - `src-tauri/orquestacion/src/sync.rs` — **EL EPOCH (diseño §5
+    «Arranque de las marcas»)**: la primera corrida de una base recién
+    nacida con el origen poblado trae el catálogo ENTERO (todo desde el
+    epoch, como el cliente del navegador con `/api/sync?desde=0`). El
+    estado nuevo **«cargada»** en el resumen (`Cargada { versión, filas }`)
+    lo reporta por su nombre — 18 797 filas no se confunden con un
+    diff — en el texto de la corrida y en la página de sincronización.
+  - `scripts/primera-carga.mjs` — **la herramienta del OPERADOR**: siembra
+    la semilla real en el Neon del territorio con la semántica del
+    `sembrar-neon` del original (upsert por codigo, bajas de lo
+    desaparecido, `VersionBase` con el SHA-256 del ARCHIVO de la semilla)
+    y **verifica por contrato** (el patrón del bootstrap de E.2): conteos
+    por tabla, la fila de la versión y el **hash canónico del contenido**
+    — la misma expresión SQL que computa el hash del servidor, calculada
+    de la semilla en JS (la forma exacta del `to_jsonb::text` de
+    PostgreSQL, con sus espacios) — cualquier descuadre revienta con el
+    detalle. `--prueba` corre TODO el camino con la semilla REAL contra
+    un PG efímero (la corre la CI) e incluye la segunda corrida: la
+    idempotencia de estado es parte del contrato.
+  - `src-tauri/orquestacion/tests/catalogo.rs` — **EL CRITERIO,
+    ejecutable (C1–C5)**: el arranque deja las cinco tablas vacías · la
+    corrida con el territorio también vacío reporta «sin-base» · la
+    carga del operador con la semilla real (v39, 16 847 renglones) · **el
+    epoch: UNA corrida trae el catálogo entero y los CONTEOS y el SHA-256
+    canónico coinciden entre ambas puntas** (la misma expresión SQL en
+    los dos extremos — el patrón del respaldo D.3 aplicado al origen) ·
+    la segunda corrida queda «al día» · el delta de una versión 40 trae
+    SOLO su novedad. Y la **corrida operativa contra el Neon REAL**
+    (ignorada, credencial por entorno): el epoch por rustls + SCRAM trae
+    las 18 797 filas al PC nuevo del territorio y el hash canónico
+    coincide con el origen real — sin escribir nada (el canal es de solo
+    lectura territorial).
+  - **El territorio Neon NACIÓ DE NUEVO**: `isla-juventud-db` (id
+    `dawn-truth-34797663`, us-east-2, PG 17) creado por la API desde la
+    sesión con el token del propietario — bootstrap (11/11 migraciones,
+    35 disparadores, identidad nueva) + primera carga (v39 con su
+    SHA-256) + corrida operativa real, todo en verde. La credencial vive
+    SOLO en el canal privado (directriz 2); el proyecto VIEJO (cuya
+    contraseña quedó en el historial git de E.3) debe BORRARLO el
+    propietario desde su consola — la fuga muere con él. Regresión
+    **111/111** (81 unitarias + 30 de integración) + 2 operativas
+    ignoradas corridas contra el Neon real, clippy 0, rustfmt limpio. CI:
+    pasos nuevos `primera-carga.mjs --prueba` y `--test catalogo`;
+    higiene: 4 canónicos nuevos.
+
 - **PC-F-E.4 (UI de sincronización) CERRADA — el criterio verificado:
   escenarios de conflicto resueltos con evidencia (U1–U8, dos réplicas
   reales): el usuario ve ambas filas, decide, y el territorio ENTERO

@@ -234,6 +234,8 @@ function validarEstructura() {
     'src-tauri/orquestacion/src/sync_esquema.rs',
     'src-tauri/orquestacion/src/sync_esquema.sql',
     'src-tauri/orquestacion/src/sync.rs',
+    'src-tauri/orquestacion/src/catalogo_esquema.rs',
+    'src-tauri/orquestacion/src/catalogo_esquema.sql',
     'src-tauri/orquestacion/src/sha1.rs',
     'src-tauri/orquestacion/src/scram.rs',
     'src-tauri/orquestacion/src/tls.rs',
@@ -251,6 +253,7 @@ function validarEstructura() {
     'src-tauri/orquestacion/tests/sync_esquema.rs',
     'src-tauri/orquestacion/tests/sync.rs',
     'src-tauri/orquestacion/tests/sync_ui.rs',
+    'src-tauri/orquestacion/tests/catalogo.rs',
     'src-tauri/orquestacion/tests/comun/mod.rs',
     'src-tauri/orquestacion/tests/auxiliares/sidecar-falso.mjs',
     'src-tauri/orquestacion/tests/auxiliares/sembrar-usuario-gestion.mjs',
@@ -329,6 +332,12 @@ function validarEstructura() {
   // verificación por contrato) y trae su auto-prueba (la corre la CI).
   if (!existsSync('scripts/neon-bootstrap.mjs')) {
     problemas.push('falta el bootstrap del territorio Neon: scripts/neon-bootstrap.mjs')
+  }
+  // Primera carga del catálogo precons (PC-F-E.5): la herramienta del
+  // operador que siembra la semilla empaquetada del pin en el territorio
+  // con verificación por contrato (la auto-prueba la corre la CI).
+  if (!existsSync('scripts/primera-carga.mjs')) {
+    problemas.push('falta la primera carga del catálogo: scripts/primera-carga.mjs')
   }
 
   // Mecanismo de continuidad §0 presente en AGENTS.md.

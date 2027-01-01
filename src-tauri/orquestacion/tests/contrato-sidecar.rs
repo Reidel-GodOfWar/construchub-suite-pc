@@ -68,6 +68,7 @@ fn configuracion_contrato() -> Configuracion {
     cfg.migraciones = false;
     cfg.semilla = false;
     cfg.esquema_sync = false;
+    cfg.catalogo = false; // desde E.5: las tablas del catálogo tampoco
     cfg.tope_arranque = Duration::from_secs(30);
     cfg
 }
