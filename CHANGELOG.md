@@ -8,6 +8,67 @@ refleja en la vista «Novedades» de la app (directriz 5 de AGENTS.md).
 ## [Sin publicar]
 
 ### Agregado
+- **PC-F-E.4 (UI de sincronización) CERRADA — el criterio verificado:
+  escenarios de conflicto resueltos con evidencia (U1–U8, dos réplicas
+  reales): el usuario ve ambas filas, decide, y el territorio ENTERO
+  converge al valor elegido:**
+  - `src-tauri/orquestacion/src/sync.rs` (puertas nuevas) — **el estado y
+    la decisión**: `estado()` (identidad, última corrida con sus conteos y
+    su error, cola pendiente por tabla + tombstones + adjuntos, y los
+    conflictos sin resolver CON AMBAS FILAS) y `resolver_conflicto()` con
+    las dos decisiones de la asistencia: **mantener la ganadora** (el LWW
+    ya decidió — se archiva sin escribir) o **restaurar la perdedora** (la
+    fila perdedora vuelve como escritura NUEVA del usuario: captura
+    activa, marca de AHORA, visible en la cola — y en la próxima corrida
+    GANA en todo el territorio por ser la más nueva; el borrado perdedor
+    se restaura APLICANDO el borrado). Todo en UNA transacción y el uuid
+    validado por forma antes de tocar SQL. Además
+    `config_del_perfil()` — la ÚNICA forma de armar la corrida (manual y
+    automática) —, `dir_adjuntos_del_territorio()` (la MISMA carpeta y
+    decisión del sidecar de D.4) y `ResumenCorrida::a_texto()`.
+  - **El disparador automático (diseño §9, todo el bucle en el motor)**:
+    primera espera 30 s tras SIDECAR_LISTO (jamás durante el arranque
+    crítico), intervalo de éxito 5 min, backoff de fallo 60 s doblando
+    hasta 15 min (`proxima_espera()` pura con sus unitarias) y
+    cancelación COOPERATIVA por tramos de sueño. **La llave es try_lock**:
+    el «Sincronizar ahora» de la página y el automático comparten el MISMO
+    mutex — si una corrida vive, la otra no arranca (el manual se lo dice
+    al usuario; el automático se salta su vuelta y retoma al soltar).
+  - `src-tauri/src/comandos.rs` + `lib.rs` — **la cáscara**: tres
+    comandos con la guarda de origen local (`sync_estado`, `sync_correr`,
+    `sync_conflicto_resolver` — la suite servida NO manipula el sync), la
+    llave en el estado de la app, el menú nativo **«Sincronización…»**,
+    el disparador armado tras SIDECAR_LISTO SOLO si el perfil trae
+    extremo remoto, tumbado en la conmutación (cancelación sin espera:
+    el hilo muere solo) y en el cierre de la app (detener con espera).
+  - `src-tauri/paginas/sincronizacion/` — **la página** (hermana de
+    respaldo: CSP 'self', español de Cuba, cero inline): el retrato del
+    territorio (nombre, identidad de equipo, extremo enmudecido,
+    automático encendido/apagado), «Sincronizar ahora» con el resumen del
+    motor, la última corrida formateada, la **cola visible** (cambios
+    pendientes por tabla, borrados y adjuntos) y los **conflictos con
+    decisión asistida**: la ganadora y la perdedora LADO A LADO campo a
+    campo (la evidencia), «mantener» de un clic y «restaurar» con la
+    confirmación de DOS clics en el propio botón (el patrón de respaldo —
+    es la decisión que escribe).
+  - `src-tauri/orquestacion/tests/sync_ui.rs` — **EL CRITERIO,
+    ejecutable (U1–U8)**: contra dos réplicas reales — el estado lo ve
+    todo · mantener archiva sin escribir · **restaurar → la perdedora
+    vuelve y queda en la cola → UNA corrida → GANA en el extremo remoto**
+    (la evidencia completa: decisión → corrida → convergencia) · el
+    borrado perdedor se aplica, viaja y gana · los errores del uuid con
+    su diagnóstico · el disparador sincroniza solo, NO corre con la llave
+    tomada, retoma al soltar y detener lo apaga · y las verificaciones de
+    página/menú/comandos (corren sin PG ni Node).
+  - **Bug REAL de E.3 corregido por la prueba nueva**: el JSON del
+    perdedor-borrado se construía con comillas escapadas y el `::jsonb`
+    reventaba con 22P02 — el camino «borrado pierde contra fila
+    resucitada» nunca se había ejercitado. Fix en `aplicar_lote_gestion`
+    y la detección del borrado por CLAVE (es booleana). Regresión
+    **105/105**, clippy 0, rustfmt limpio. CI: paso nuevo `--test
+    sync_ui`; higiene: 4 canónicos nuevos.
+
+
 - **PC-F-E.3 (motor de sync local↔Neon) CERRADA — el criterio verificado
   en DOS planos: la prueba de aceptación S1–S9 con DOS réplicas y red
   simulada intermitente Y la corrida operativa REAL contra el Neon del
@@ -764,10 +825,8 @@ refleja en la vista «Novedades» de la app (directriz 5 de AGENTS.md).
     (recordatorio de PC-F-A: se activa cuando existe el manifiesto).
 
 ### Planificado (siguientes hitos del Plan Maestro)
-- PC-F-E: resto de la fase — UI de sincronización (E.4: estado por
-  territorio, cola visible, conflictos con decisión asistida) y catálogo
-  precons + primera carga de datos (E.5, sujeto a aprobación del
-  orquestador).
+- PC-F-E: cierre de la fase — primera carga del catálogo precons y datos
+  (E.5, con la decisión del orquestador sobre la carga de producción).
 - PC-F-F: instaladores NSIS/MSI + auto-actualización + `release.yml`.
 - PC-F-G: endurecimiento y cierre (e2e offline en CI, suite de pruebas del
   pegamento, guía final, ventana de actualización del pin).

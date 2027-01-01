@@ -103,11 +103,14 @@ construchub-suite-pc/
 │   │                         # con el bootstrap de Neon)
 │   ├── src/comandos.rs      # comandos IPC de las páginas locales (C.3–D.3):
 │   │                         # perfiles, conmutación del runtime, diagnóstico,
-│   │                         # novedades, credenciales iniciales y respaldo,
-│   │                         # con guarda de origen local
+│   │                         # novedades, credenciales iniciales, respaldo
+│   │                         # (D.3) y sincronización (E.4: estado, cola,
+│   │                         # conflictos con decisión asistida), con guarda
+│   │                         # de origen local
 │   └── paginas/              # arranque, asistente, territorios, estados de
 │                             # fallo (C.4), novedades (C.5), credenciales
-│                             # iniciales (D.2) y respaldo (D.3) — CSP 'self'
+│                             # iniciales (D.2), respaldo (D.3) y
+│                             # sincronización (E.4) — CSP 'self'
 ├── scripts/                  # scripts de build/CI: vendor del pin (B.1),
 │                             # build standalone (B.2), PG embebido — pin en
 │                             # scripts/pg.pin.json + materialización y

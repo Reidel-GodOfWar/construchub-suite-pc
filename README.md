@@ -175,8 +175,17 @@ verificado en dos planos: la prueba S1–S9 con dos réplicas y red simulada
 intermitente (`pg_ctl stop` del extremo remoto: nada queda a medias y el
 rearme converge todo) Y la corrida operativa real contra el Neon del
 territorio por rustls + SCRAM-SHA-256, ida y vuelta de escrituras con
-limpieza posterior (bitácora de la sesión 18)**. Sigue PC-F-E.4 (la UI de
-sincronización) según el
+limpieza posterior (bitácora de la sesión 18)**. **La sincronización se
+ve y se decide (E.4, sesión 19)**: la página «Sincronización…» del menú
+con el retrato del territorio, «Sincronizar ahora», la última corrida, la
+cola pendiente visible y los **conflictos con decisión asistida** — ambas
+filas lado a lado y dos decisiones: mantener la ganadora (archiva sin
+escribir) o restaurar la perdedora (vuelve como escritura nueva del
+usuario y GANA en todo el territorio en la próxima corrida — verificado:
+decisión → corrida → convergencia, con el borrado perdedor incluido) —
+más el **disparador automático** (tras SIDECAR_LISTO, con backoff y la
+llave try_lock compartida con el manual: jamás dos corridas vivas). Sigue
+PC-F-E.5 (primera carga del catálogo y datos) según el
 [Plan Maestro](docs/planificacion/Plan-Maestro.md). El puntero vivo de
 «dónde continuar» está en
 [`docs/bitacora/ESTADO-ACTUAL.md`](docs/bitacora/ESTADO-ACTUAL.md).

@@ -438,22 +438,26 @@ mod pruebas {
         // La verificación INTEROPERABLE de la cadena completa: las mismas
         // entradas calculadas con hashlib/hmac de Python con el AuthMessage
         // del RFC (client-first BARE — la referencia independiente que la
-        // corrida real contra Neon exigió).
+        // corrida real contra Neon exigió). La contraseña del vector es
+        // SINTÉTICA: la credencial real del territorio JAMÁS vive en el
+        // repo, ni siquiera como vector de prueba (directriz 2 — la lección
+        // amarga de la sesión 19: en E.3 quedó la real por la depuración
+        // contra el servidor, y la caza de secretos la destapó).
         let primero = "n,,n=neondb_owner,r=ABCDEFghiJKLmnoPQRst".to_string();
         let nonce = de_base64("ABCDEFghiJKLmnoPQRst").unwrap();
         let servidor = "r=ABCDEFghiJKLmnoPQRst12345678,s=8+z7m68Gtt2iiDOm6hht4g==,i=4096";
-        let cliente = cliente_final(&primero, &nonce, servidor, "npg_Jc0oWeSKYq9w").unwrap();
+        let cliente = cliente_final(&primero, &nonce, servidor, "secreto-sintetico-scram").unwrap();
         // La prueba del cliente: la que hashlib calculó para ESTAS entradas.
         assert!(
             cliente
                 .mensaje_final
-                .ends_with("p=QpbPcG1KTozC3/3SoDkHIGBfwbrtLMaedL6GqXYauNk="),
+                .ends_with("p=+/RCes51KCl4f+P8VlpamXKgiYfxA1EMa7jhhcdkiPU="),
             "la prueba no cuadra con la referencia: {}",
             cliente.mensaje_final
         );
         // Y la firma del servidor esperada (v=) también.
         cliente
-            .verificar_servidor("v=rgUhV+YzZl3ioPYZfp1fzdQ66rcI/2ncxg7yBKrMi0Q=")
+            .verificar_servidor("v=+lsJyo/0lT6aFgEEm6LGV7zR7qCBRr8yiYl+RMXR68Y=")
             .unwrap();
     }
 
