@@ -543,33 +543,6 @@ fn lanzar_arranque(
     })
 }
 
-// ---------- vigía de muerte del runtime (PC-F-C.4) -------------------------------
-
-/// Hilo que vigila el runtime LISTO por si muere solo (crash tras servir):
-/// al observar la muerte NO intencional, guarda el diagnóstico (código de
-/// salida + registro reciente + territorio) y navega a la página
-/// «fallo-muerte» — el usuario lo ve en pantalla, no en un registro
-/// de desarrollador.
-///
-/// CÓMO distingue la muerte inesperada del apagado pedido: `conmutar` y el
-/// cierre de ventana SIEMPRE cancelan el arranque ANTES de tomar el
-/// manejable (esa es su secuencia desde C.3/C.2). Entonces:
-///   - si MI cancelación está activa → el apagado fue pedido: me callo;
-///   - si el manejable ya no está en el estado → lo tomaron (conmutación o
-///     cierre): me callo — la muerte la causó quien lo detuvo;
-///   - solo si NO hay cancelación Y sigue en su sitio Y está muerto →
-///     muerte inesperada: página.
-///
-/// El doble re-chequeo después de observar la muerte cierra la carrera
-/// (cancelación que llega justo entre la observación y la navegación).
-///
-/// POR QUÉ sondeo `esta_vivo` y no `esperar_muerte` en bucle: el manejable
-/// vive en el estado bajo candado (dueño único de C.2 — `detener` lo
-/// consume); sostener el candado durante una espera larga bloquearía a
-/// conmutar/cierre. El sondeo corto (250 ms) es la MISMA señal (`salida`
-/// compartida con el hilo vigía del motor) y el candado se suelta en cada
-/// ciclo; `esperar_muerte` queda como la puerta del motor para quien pueda
-/// sostener la referencia (las pruebas de C.4 la usan así).
 // ---------- disparador automático del sync (PC-F-E.4, diseño §9) ------------------
 
 /// Arma el disparador automático del sync para el perfil ACTIVO — SOLO si
@@ -609,6 +582,34 @@ fn armar_disparador_sync(manejador: &AppHandle, dir_config: &std::path::Path) {
         perfil.nombre
     );
 }
+
+// ---------- vigía de muerte del runtime (PC-F-C.4) -------------------------------
+
+/// Hilo que vigila el runtime LISTO por si muere solo (crash tras servir):
+/// al observar la muerte NO intencional, guarda el diagnóstico (código de
+/// salida + registro reciente + territorio) y navega a la página
+/// «fallo-muerte» — el usuario lo ve en pantalla, no en un registro
+/// de desarrollador.
+///
+/// CÓMO distingue la muerte inesperada del apagado pedido: `conmutar` y el
+/// cierre de ventana SIEMPRE cancelan el arranque ANTES de tomar el
+/// manejable (esa es su secuencia desde C.3/C.2). Entonces:
+///   - si MI cancelación está activa → el apagado fue pedido: me callo;
+///   - si el manejable ya no está en el estado → lo tomaron (conmutación o
+///     cierre): me callo — la muerte la causó quien lo detuvo;
+///   - solo si NO hay cancelación Y sigue en su sitio Y está muerto →
+///     muerte inesperada: página.
+///
+/// El doble re-chequeo después de observar la muerte cierra la carrera
+/// (cancelación que llega justo entre la observación y la navegación).
+///
+/// POR QUÉ sondeo `esta_vivo` y no `esperar_muerte` en bucle: el manejable
+/// vive en el estado bajo candado (dueño único de C.2 — `detener` lo
+/// consume); sostener el candado durante una espera larga bloquearía a
+/// conmutar/cierre. El sondeo corto (250 ms) es la MISMA señal (`salida`
+/// compartida con el hilo vigía del motor) y el candado se suelta en cada
+/// ciclo; `esperar_muerte` queda como la puerta del motor para quien pueda
+/// sostener la referencia (las pruebas de C.4 la usan así).
 
 fn armar_vigia_muerte(manejador: AppHandle, cancelacion: Cancelacion, territorio: Option<String>) {
     std::thread::spawn(move || {
