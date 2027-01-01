@@ -742,13 +742,16 @@ pub fn sync_correr(vista: WebviewWindow, manejador: AppHandle) -> Result<String,
     }
     // La llave compartida con el disparador automático (§9): try_lock NUNCA
     // espera — una corrida viva (manual o automática) se reporta tal cual.
-    let _toma =
-        {
-            let estado = manejador.state::<crate::EstadoArranque>();
-            estado.llave_sync.clone().try_lock().map_err(|_| {
-                "ya hay una sincronización en curso — espere a que termine".to_string()
-            })?
-        };
+    // El Arc se liga a SU variable antes del try_lock: la guardia vive hasta
+    // el final del comando y un temporal moriría antes (E0716, cobrado por
+    // la CI — la cáscara no compila en el entorno del agente).
+    let llave = {
+        let estado = manejador.state::<crate::EstadoArranque>();
+        estado.llave_sync.clone()
+    };
+    let _toma = llave
+        .try_lock()
+        .map_err(|_| "ya hay una sincronización en curso — espere a que termine".to_string())?;
     let dir = dir_config_del_usuario().map_err(|fallo| fallo.to_string())?;
     let cfg = construchub_orquestacion::sync::config_del_perfil(&dir, &perfil);
     let resumen = construchub_orquestacion::sync::sincronizar(&cfg)?;
