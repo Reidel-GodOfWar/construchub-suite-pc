@@ -96,7 +96,9 @@
   SHA-256 oficial). **El cableado del clúster embebido aterrizó** (el
   pendiente de D.1/F.1): la cáscara asegura el clúster del paquete antes
   de cada arranque local, refresca la URL del perfil con el puerto real de
-  la sesión (la URL ES la persistencia — se re-escribe en CADA arranque) y
+  la sesión y la PERSISTE en perfiles.json (`fijar_url_activa` del motor,
+  con SU unitaria — el sync releerá el disco, no la memoria; solo si el
+  puerto cambió) y
   lo BAJA al cerrar (sin huérfanos); el asistente ya no exige URLs (vacío
   = la base de la app, compuesta desde el nombre del territorio) y
   `pg-embebido.mjs --arrancar` es idempotente contra el clúster residente.
@@ -104,9 +106,13 @@
   job `empaquetado` de la CI (matriz windows-2022/windows-2025) instala
   silencioso, corre el PRIMER ARRANQUE REAL de la cadena completa contra
   el paquete, verifica la salida limpia y el segundo arranque, desinstala
-  y MIDE el peso (el desglose: ~463 MiB lógicos tendidos; el kit de prisma
-  es el más pesado — podada la familia Studio, −45 MiB). Los instaladores
-  quedan como artefactos del flujo hasta F.4.
+  y MIDE el peso (el desglose: ~404 MiB lógicos tendidos; el kit de prisma
+  es el más pesado — podada la familia Studio, −45 MiB). La CI instala el
+  runtime de WebView2 ANTES de la prueba: las imágenes de runner traen el
+  navegador Edge pero NO el runtime (una máquina de usuario real sí) — sin
+  él, el instalador NSIS corre el bootstrapper embebido y ABORTA en
+  silencio sin tender nada (lección cobrada en las corridas de F.1). Los
+  instaladores quedan como artefactos del flujo hasta F.4.
 - Repo público con licencia MIT: `Reidel-GodOfWar/construchub-suite-pc`.
 - Pin sin cambios: `995a8e45…` de `suite.pin.json`.
 
@@ -146,7 +152,6 @@ servidor local — la prueba de F.2 lo diseña así).
 | Cableado del clúster embebido con el arranque de la app (quién llama a `pg-embebido.mjs --arrancar` y cómo persiste el puerto por territorio) | PC-F-D.1 / PC-F-F.1 | **RESUELTO** (sesión 21): la CÁSCARA asegura el clúster del paquete antes de cada arranque local (gobierno por el Node del paquete, idempotente contra el residente), refresca la URL del perfil con el puerto real en CADA arranque (la URL de perfiles.json ES la persistencia) y lo baja al cerrar — sin huérfanos |
 | Recorte fino de `share/` del PG embebido (~25 MiB de locales) con la medición en frío ya publicada | PC-F-F.1 | **RESUELTO** (sesión 21): `share/locale` recortado en el staging del paquete (−23 MiB: 77,3 MiB contra 100,3 de B.3); el resto de share/ queda íntegro (postgres.bki, timezoneset) |
 | Carpeta de respaldos única vs una por territorio (hoy: única, archivos con el nombre del suyo — cambio de una línea si se prefiere) | PC-F-D.3 | Abierto (no bloquea) |
-| Recorte fino de `share/` del PG embebido (~25 MiB de locales) con la medición en frío ya publicada | PC-F-F.1 | Abierto |
 | Firma de código del instalador — y de propina: el WebView2 **offlineInstaller** completo (+~127 MiB fijos, instalación sin red alguna) vs el `embedBootstrapper` que F.1 dejó puesto | PC-F-F.3 | Abierto (decisión orquestador) |
 | Confirmar la cuenta titular del repo (`Reidel-GodOfWar`) como dueña definitiva | PC-F-A.3 | Abierto |
 | Infra Neon del territorio `isla-juventud-db` | PC-F-E.2 | **RESUELTO Y RECREADO** (sesiones 17 y 20): la base del territorio quedó en el linaje del pin con el esquema sync, la identidad y DESDE E.5 el catálogo v39 completo (bootstrap + primera carga + corrida real en verde; la credencial vive solo en el canal privado) |

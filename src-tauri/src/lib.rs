@@ -587,6 +587,19 @@ fn lanzar_con_perfil_activo(manejador: &AppHandle) {
                         .unwrap_or_else(|envenenado| envenenado.into_inner()) =
                         Some((raiz, dir_config.join("pg-datos")));
                 }
+                // La persistencia del PUERTO (el comentario de arriba): la
+                // URL refrescada se re-escribe en el perfil ACTIVO — el sync
+                // (`config_del_perfil`) releerá el DISCO, no esta memoria; sin
+                // re-escribir, un cambio de puerto entre sesiones dejaría al
+                // sync apuntando al puerto de ayer. Si el re-guardado falla,
+                // la sesión SIGUE con la URL viva (el arranque no se pierde
+                // por perfiles.json) — pero se reporta: sync quedaría cojo
+                // hasta el próximo arranque.
+                if let Err(fallo) =
+                    construchub_orquestacion::perfiles::fijar_url_activa(&dir_config, &url_real)
+                {
+                    eprintln!("· clúster: no se pudo persistir la URL del puerto ({fallo}) — la sesión corre con la URL en memoria; sync podría fallar hasta el próximo arranque");
+                }
             }
             url_real
         }

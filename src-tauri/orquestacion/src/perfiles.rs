@@ -539,6 +539,35 @@ pub fn url_base_activa(dir: &Path) -> Result<Option<String>, FalloPerfiles> {
     Ok(cargar(dir)?.perfil_activo().map(|p| p.url_base.clone()))
 }
 
+/// Re-escribe la URL de la base del perfil ACTIVO con el puerto real del
+/// clúster embebido de ESTA sesión (PC-F-F.1): la URL en perfiles.json ES la
+/// persistencia del puerto — el clúster decide el puerto en cada arranque y
+/// la cáscara lo refleja en el registro, porque el sync (`config_del_perfil`)
+/// relee el DISCO y un puerto de ayer apuntaría a nada. Devuelve Ok(false)
+/// cuando la URL ya era esa (no se reescribe el registro sin necesidad) o
+/// cuando no hay perfil activo que re-escribir (el asistente de primer uso
+/// es dueño de ese estado); el apuntador huérfano sí es error: el registro
+/// quedó dañado a medias y hay que verlo, no taparlo.
+pub fn fijar_url_activa(dir: &Path, url: &str) -> Result<bool, FalloPerfiles> {
+    let mut registro = cargar(dir)?;
+    let Some(id_activo) = registro.activo.clone() else {
+        return Ok(false);
+    };
+    let perfil = registro.perfiles.iter_mut().find(|p| p.id == id_activo);
+    let Some(perfil) = perfil else {
+        return Err(FalloPerfiles::PerfilDesconocido {
+            id: id_activo.clone(),
+            conocidos: registro.perfiles.iter().map(|p| p.id.clone()).collect(),
+        });
+    };
+    if perfil.url_base == url {
+        return Ok(false);
+    }
+    perfil.url_base = url.to_string();
+    guardar(dir, &registro)?;
+    Ok(true)
+}
+
 // ---------- validaciones -------------------------------------------------------
 
 /// Valida la URL de la BASE LOCAL del perfil (guarda espejo de ADR-0002):
@@ -1549,6 +1578,89 @@ mod pruebas {
             .unwrap();
         guardar(&dir, &con_rarezas).unwrap();
         assert_eq!(cargar(&dir).unwrap(), con_rarezas);
+    }
+
+    // --- PC-F-F.1: persistencia del puerto del clúster ----------------------
+
+    #[test]
+    fn fijar_url_activa_reescribe_solo_el_perfil_activo() {
+        let dir = temporal("perfiles-fijar-url");
+        let mut registro = RegistroPerfiles::nuevo();
+        registro
+            .dar_alta(
+                "Isla de la Juventud",
+                "postgresql://s@127.0.0.1:5432/isla",
+                None,
+            )
+            .unwrap();
+        registro
+            .dar_alta(
+                "Cayo Largo del Sur",
+                "postgresql://s@127.0.0.1:5433/cayo",
+                None,
+            )
+            .unwrap();
+        guardar(&dir, &registro).unwrap();
+        // El clúster de esta sesión responde en OTRO puerto (el residente de
+        // ayer pudo caer y hoy el 5433 lo tomó otro proceso).
+        assert!(fijar_url_activa(&dir, "postgresql://s@127.0.0.1:5499/cayo").unwrap());
+        assert_eq!(
+            url_base_activa(&dir).unwrap().unwrap(),
+            "postgresql://s@127.0.0.1:5499/cayo",
+            "el sync releerá del disco la URL de ESTA sesión"
+        );
+        // El otro territorio quedó intacto: la re-escritura toca SOLO al
+        // activo (la base de cada perfil es suya, ADR-0003).
+        let releido = cargar(&dir).unwrap();
+        let isla = releido.perfil("isla-de-la-juventud").unwrap();
+        assert_eq!(isla.url_base, "postgresql://s@127.0.0.1:5432/isla");
+    }
+
+    #[test]
+    fn fijar_url_activa_con_la_misma_url_no_reescribe() {
+        let dir = temporal("perfiles-fijar-misma");
+        let mut registro = RegistroPerfiles::nuevo();
+        registro
+            .dar_alta(
+                "Isla de la Juventud",
+                "postgresql://s@127.0.0.1:5432/isla",
+                None,
+            )
+            .unwrap();
+        guardar(&dir, &registro).unwrap();
+        // El puerto no cambió: Ok(false) y el registro SIN reescritura
+        // (idempotencia — no se ensucia perfiles.json en cada arranque).
+        assert!(!fijar_url_activa(&dir, "postgresql://s@127.0.0.1:5432/isla").unwrap());
+        assert_eq!(cargar(&dir).unwrap(), registro);
+    }
+
+    #[test]
+    fn fijar_url_activa_sin_perfil_activo_no_toca_nada() {
+        let dir = temporal("perfiles-fijar-sin-activo");
+        // Primer uso (sin perfiles): el asistente es dueño del estado —
+        // fijar no es error ni escribe; devuelve false.
+        assert!(!fijar_url_activa(&dir, "postgresql://s@127.0.0.1:5432/x").unwrap());
+        assert!(cargar(&dir).unwrap().perfiles.is_empty());
+    }
+
+    #[test]
+    fn fijar_url_activa_con_apuntador_huerfano_es_error_visible() {
+        let dir = temporal("perfiles-fijar-huerfano");
+        // Un registro dañado a medias (activo apunta a un id que no existe):
+        // taparlo con un Ok sería esconder la corrupción — es error, y el
+        // diagnóstico nombra el id huérfano.
+        let huerfano = RegistroPerfiles {
+            version: VERSION_FORMATO,
+            equipo: "equipo-de-prueba".into(),
+            activo: Some("fantasma".into()),
+            perfiles: Vec::new(),
+        };
+        guardar(&dir, &huerfano).unwrap();
+        let fallo = fijar_url_activa(&dir, "postgresql://s@127.0.0.1:5432/x").unwrap_err();
+        assert!(
+            matches!(fallo, FalloPerfiles::PerfilDesconocido { ref id, .. } if id == "fantasma"),
+            "el fallo debe nombrar al apuntador huérfano: {fallo}"
+        );
     }
 
     // --- PC-F-E.2: identidad de equipo + adjuntos en la nube ---------------

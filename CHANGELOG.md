@@ -35,8 +35,11 @@ refleja en la vista «Novedades» de la app (directriz 5 de AGENTS.md).
     _embebido` corre el gobierno del clúster (idempotente: initdb la
     primera vez, el RESIDENTE de una sesión anterior si vive —
     `postmaster.pid`), lee la URL viva y **refresca la URL del perfil con
-    el puerto real de la sesión** (la URL de perfiles.json ES la
-    persistencia del puerto); al cerrar, la app BAJA el clúster que
+    el puerto real de la sesión y la PERSISTE en perfiles.json**
+    (`fijar_url_activa` del motor, con SU unitaria: solo re-escribe si el
+    puerto cambió, toca SOLO al perfil activo y nombra al apuntador
+    huérfano — el sync releerá el disco, no la memoria de la sesión); al
+    cerrar, la app BAJA el clúster que
     aseguró (sin huérfanos — la disciplina de C.2). El **asistente ya no
     exige URLs**: vacío = la base de la app, compuesta desde el nombre
     del territorio (`territorio_<slug>`) con la sugerencia calculada en
@@ -54,18 +57,31 @@ refleja en la vista «Novedades» de la app (directriz 5 de AGENTS.md).
   - **`scripts/prueba-instalacion.mjs`** — EL CRITERIO, ejecutable en el
     runner: medición de los instaladores, NSIS /S, el primer arranque con
     el registro de la app capturado (marcador «WebView apuntada a la
-    suite local»; los procesos vivos verificados), taskkill SIN /F (el
-    cierre de ventana de siempre) y la verificación de que NO queda
+    suite local»; los procesos vivos verificados) **y el aserto de la
+    persistencia del puerto** (perfiles.json debe llevar YA la URL real
+    del clúster tras el arranque — la base conservada), taskkill SIN /F
+    (el cierre de ventana de siempre) y la verificación de que NO queda
     `postgres.exe` ni `node.exe`, el segundo arranque (el «no re-aplica
-    nada» de D.1 sobre el paquete), la desinstalación y el MSI silencioso
-    con su desinstalación limpia.
+    nada» de D.1 sobre el paquete), la desinstalación (`uninstall.exe`,
+    el nombre real del desinstalador de la plantilla NSIS de Tauri) y el
+    MSI silencioso con su desinstalación limpia. **Diagnóstico de
+    instalador**: código de salida del NSIS (Abort silencioso = falla
+    YA, con volcado de procesos), informe de progreso del directorio cada
+    20 s y volcado de `tasklist` al vencer cualquier tope — un paso vencido
+    dice QUÉ seguía vivo, no solo «no llegó».
   - **`pg-embebido.mjs`** con DOS piezas de producto: `--arrancar`
     **idempotente contra el clúster residente** y el sobre-ride de espejo
     `CONSTRUHUB_PG_JAR_URL` (el SHA-256 del pin se verifica igual). CI:
     el job `empaquetado` con sus instaladores como artefactos (7 días,
-    hasta F.4); higiene: canónicos nuevos + la validación del pin de
-    Node. Regresión 112/112 (82 unitarias + 30 de integración), clippy 0,
-    rustfmt limpio.
+    hasta F.4) **y el paso que asegura el runtime de WebView2 ANTES de la
+    prueba** — las imágenes de runner traen el navegador Edge pero NO el
+    runtime de WebView2 (una máquina de usuario real de Windows 10/11
+    sí); sin él, el instalador NSIS corre su bootstrapper embebido y
+    ABORTA en silencio sin tender nada (17 s de vida y cero archivos:
+    la lección de las corridas de F.1). El caso «máquina sin runtime y
+    sin red» sigue siendo decisión de F.3 (offlineInstaller, +~127 MiB).
+    Higiene: canónicos nuevos + la validación del pin de Node. Regresión
+    116/116 (86 unitarias + 30 de integración), clippy 0, rustfmt limpio.
 
 - **PC-F-E.5 (primera carga del catálogo) CERRADA — con esto la fase
   PC-F-E COMPLETA (M5) y el criterio verificado: «conteos y SHA-256
