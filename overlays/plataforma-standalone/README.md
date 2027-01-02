@@ -31,16 +31,21 @@ Todo lo demás del archivo queda intacto, incluidas las constantes
 («/precons», «/obra», «/gestion»): las rutas de montaje del shell son
 idénticas en local — es la parte del ADR-0002 de «runtime local fiel».
 
-2. **`.npmrc` de la raíz del vendor (PC-F-F.1)**: añade
-   `enable-shell-emulator=true` (pnpm renombró el ajuste en su v8 — el
-   nombre viejo `shell-emulator` se ignora en silencio). El build del original usa la sintaxis POSIX de
-   variables en línea (`PRISMA_SCHEMA_FILE=… prisma generate`), que cmd.exe
-   no entiende — el original jamás construyó en Windows (Vercel es Linux) y
-   el empaquetado del producto (PC-F-F.1) construye en runners Windows. El
-   emulador de shell de pnpm interpreta esa sintaxis en Windows SIN tocar un
-   script del pin (ADR-0004: el pegamento vive aquí, jamás en el original);
-   en Linux no cambia nada (pnpm sigue con /bin/sh). El archivo es rastreado
-   del pin: la reversión (`git checkout -- .`) lo devuelve exacto.
+2. **`pnpm-workspace.yaml` de la raíz del vendor (PC-F-F.1)**: añade
+   `shellEmulator: true`. Desde pnpm ≥ 10 los ajustes generales viven AHÍ —
+   el .npmrc solo lleva registro/auth/TLS/proxy y las claves generales
+   puestas ahí se ignoran en silencio (lección cobrada en vivo contra la
+   CI de Windows: `shell-emulator` y `enable-shell-emulator` en .npmrc no
+   activaron nada; verificado en local que con la clave en el workspace el
+   padre del script pasa de `sh` a `pnpm` — el emulador corre el script).
+   El build del original usa la sintaxis POSIX de variables en línea
+   (`PRISMA_SCHEMA_FILE=… prisma generate`), que cmd.exe no entiende — el
+   original jamás construyó en Windows (Vercel es Linux) y el empaquetado
+   del producto (PC-F-F.1) construye en runners Windows. El emulador
+   interpreta esa sintaxis en Windows SIN tocar un script del pin
+   (ADR-0004: el pegamento vive aquí, jamás en el original); en Linux no
+   cambia nada (pnpm sigue con /bin/sh). El archivo es rastreado del pin:
+   la reversión (`git checkout -- .`) lo devuelve exacto.
 
 ## Por qué existe
 

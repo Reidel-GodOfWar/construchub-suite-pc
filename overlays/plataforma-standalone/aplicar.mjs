@@ -9,13 +9,16 @@
 //   1. `output: "standalone"` como primera propiedad del `nextConfig` de
 //      apps/plataforma/next.config.ts (ADR-0002: la salida standalone del
 //      runtime local fiel).
-//   2. `enable-shell-emulator=true` en el .npmrc de la raíz del vendor (PC-F-F.1):
-//      el build del original usa la sintaxis POSIX de variables en línea
-//      (`PRISMA_SCHEMA_FILE=… prisma generate`), que cmd.exe no entiende —
-//      el original jamás construyó en Windows (Vercel es Linux). El
-//      emulador de shell de pnpm interpreta esa sintaxis en Windows SIN
-//      tocar un script del pin; en Linux no cambia nada (pnpm sigue con
-//      /bin/sh). El archivo es rastreado del pin: la reversión de build.mjs
+//   2. `shellEmulator: true` en el pnpm-workspace.yaml de la raíz del
+//      vendor (PC-F-F.1): el build del original usa la sintaxis POSIX de
+//      variables en línea (`PRISMA_SCHEMA_FILE=… prisma generate`), que
+//      cmd.exe no entiende — el original jamás construyó en Windows (Vercel
+//      es Linux). El emulador de shell de pnpm interpreta esa sintaxis en
+//      Windows SIN tocar un script del pin; en Linux no cambia nada (pnpm
+//      sigue con /bin/sh). El ajuste vive en el WORKSPACE yaml porque desde
+//      pnpm ≥ 10 los ajustes generales NO se leen del .npmrc (solo
+//      registro/auth/TLS/proxy — lo demás se ignora en silencio); el
+//      archivo es rastreado del pin: la reversión de build.mjs
 //      (git checkout -- .) lo devuelve exacto.
 //
 // POR QUÉ: ADR-0002 (runtime local fiel) — el sidecar de escritorio arranca
@@ -101,25 +104,27 @@ if (original.includes('output: "standalone"')) {
 
 // ---------- pieza 2: el emulador de shell de pnpm para Windows (F.1) -----------
 
-/** El .npmrc de la raíz del vendor (rastreado del pin — la reversión lo
- *  devuelve). La línea nueva va al FINAL, comentada con su origen. */
-const NPMRC = join(VENDOR, '.npmrc')
-// OJO con el nombre del ajuste: pnpm lo renombró en la v8 (shell-emulator
-// → enable-shell-emulator) y las claves desconocidas se IGNORAN en
-// silencio — el nombre moderno es el que corre con el pnpm 12 del pin.
+/** El pnpm-workspace.yaml de la raíz del vendor (rastreado del pin — la
+ *  reversión de build.mjs lo devuelve exacto). La clave nueva va al FINAL,
+ *  con su origen. OJO con el ARCHIVO: desde pnpm ≥ 10 los ajustes
+ *  generales viven en pnpm-workspace.yaml — el .npmrc solo lleva
+ *  registro/auth/TLS/proxy y las claves generales puestas ahí se IGNORAN
+ *  en silencio (lección cobrada en vivo contra la CI de Windows). */
+const WORKSPACE = join(VENDOR, 'pnpm-workspace.yaml')
 const LINEA_SHELL =
-  'enable-shell-emulator=true # overlay «plataforma-standalone» (construchub-suite-pc, PC-F-F.1: sintaxis POSIX de los scripts del pin en Windows)'
-const npmrc = readFileSync(NPMRC, 'utf8')
-if (npmrc.includes('enable-shell-emulator=true')) {
-  console.log('  · plataforma-standalone: el emulador de shell ya estaba en .npmrc')
+  'shellEmulator: true # overlay «plataforma-standalone» (construchub-suite-pc, PC-F-F.1: sintaxis POSIX de los scripts del pin en Windows)'
+const workspace = readFileSync(WORKSPACE, 'utf8')
+if (workspace.includes('shellEmulator')) {
+  console.log('  · plataforma-standalone: el emulador de shell ya estaba en pnpm-workspace.yaml')
 } else {
-  const aplicado = npmrc.endsWith('\n') ? `${npmrc}${LINEA_SHELL}\n` : `${npmrc}\n${LINEA_SHELL}\n`
-  writeFileSync(NPMRC, aplicado)
-  const resultado = readFileSync(NPMRC, 'utf8')
-  if (!resultado.includes('enable-shell-emulator=true') || !resultado.includes('engine-strict=true')) {
-    console.error('  ✗ plataforma-standalone: la verificación post-aplicación del .npmrc falló')
+  const aplicado = workspace.endsWith('\n')
+    ? `${workspace}${LINEA_SHELL}\n`
+    : `${workspace}\n${LINEA_SHELL}\n`
+  writeFileSync(WORKSPACE, aplicado)
+  const resultado = readFileSync(WORKSPACE, 'utf8')
+  if (!resultado.includes('shellEmulator: true') || !resultado.includes('packages:')) {
+    console.error('  ✗ plataforma-standalone: la verificación post-aplicación del pnpm-workspace.yaml falló')
     process.exit(1)
   }
-  console.log('  · plataforma-standalone: aplicado (enable-shell-emulator=true — los scripts POSIX del pin corren en Windows)')
+  console.log('  · plataforma-standalone: aplicado (shellEmulator: true — los scripts POSIX del pin corren en Windows)')
 }
-
