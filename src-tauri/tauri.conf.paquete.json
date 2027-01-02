@@ -1,0 +1,14 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "resources": {
+      "paquete/suite.pin.json": "suite.pin.json",
+      "paquete/sidecar/": "sidecar/",
+      "paquete/dist/": "dist/",
+      "paquete/scripts/pg-embebido.mjs": "scripts/pg-embebido.mjs",
+      "paquete/migraciones/": "migraciones/",
+      "paquete/pg/": "pg/",
+      "paquete/runtime/": "runtime/"
+    }
+  }
+}

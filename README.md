@@ -195,8 +195,22 @@ conteos y SHA-256 verificados por contrato) y **el epoch del motor**: la
 primera corrida de cada PC del territorio trae el catálogo ENTERO —
 verificado contra el Neon real recién nacido (`isla-juventud-db`, 18 797
 filas por rustls + SCRAM; el territorio arranca limpio de datos de
-producción, decisión del orquestador). Sigue PC-F-F.1 (empaquetado NSIS/MSI
-para Windows) según el
+producción, decisión del orquestador). **El producto se instala (F.1,
+sesión 21)**: el instalador NSIS en español (por usuario, sin UAC) y el
+MSI tienden junto al exe el paquete completo — la forma de raíz del
+producto (pin + sidecar + artefacto standalone del pin) + el **kit de
+migraciones** (el prisma del pin con las migraciones verbatim del vendor:
+la base del territorio nace migrada SIN vendor ni pnpm en la máquina) +
+el **PostgreSQL embebido recortado** (77,3 MiB) + el **Node pineado**
+(v26.15.1 win-x64, SHA-256 oficial) — y el **cableado del clúster**: la
+app asegura su propio PostgreSQL en cada arranque (la URL del territorio
+se compone sola desde el nombre — el asistente ya no pide URLs), refresca
+el puerto real y baja el clúster al cerrar. **Criterio «instalación
+limpia en un Windows 10 y un 11 vírgenes»**: el job `empaquetado` de la
+CI (matriz windows-2022/2025) instala silencioso, corre el primer
+arranque REAL de la cadena completa contra el paquete, verifica la
+salida limpia sin huérfanos y el segundo arranque, desinstala y publica
+la medición de peso. Sigue PC-F-F.2 (auto-actualización) según el
 [Plan Maestro](docs/planificacion/Plan-Maestro.md). El puntero vivo de
 «dónde continuar» está en
 [`docs/bitacora/ESTADO-ACTUAL.md`](docs/bitacora/ESTADO-ACTUAL.md).

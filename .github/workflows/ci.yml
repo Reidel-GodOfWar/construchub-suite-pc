@@ -504,3 +504,124 @@ jobs:
           node-version: 26
       - name: Prueba de aceptación del PG embebido (criterio PC-F-B.3)
         run: node scripts/pg-embebido.mjs --prueba
+
+  # PC-F-F.1 (criterio de aceptación): «instalación limpia en un Windows 10
+  # y un 11 vírgenes» — los runners vírgenes de las DOS generaciones del
+  # núcleo (windows-2022: familia 10 · windows-2025: familia 11 24H2) hacen
+  # de la máquina del usuario. El job: materializa el vendor del pin y
+  # construye el artefacto standalone (la MISMA vía del job build), tiende
+  # el PAQUETE (scripts/empaquetar.mjs: pin + sidecar + artefacto + KIT de
+  # migraciones del prisma del pin + PG embebido RECORTADO + Node pineado),
+  # produce los instaladores con `tauri build` (NSIS en español por usuario
+  # + MSI) y corre la PRUEBA DE INSTALACIÓN: instalación silenciosa, PRIMER
+  # ARRANQUE REAL de la cadena completa contra el paquete (clúster → kit →
+  # semilla → sidecar → WebView), salida limpia SIN huérfanos, segundo
+  # arranque (el «no re-aplica nada» de D.1 sobre el clúster migrado),
+  # desinstalación y la MEDICIÓN DE PESO de instaladores y paquete — las
+  # cifras que la bitácora publica. Los instaladores quedan como artefactos
+  # del flujo (7 días) hasta que PC-F-F.4 los publique en Releases.
+  empaquetado:
+    name: empaquetado (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    # 90 min: el staging de windows-2022 ya pasa de 15 min y los pasos de
+    # instalar/desinstalar ~13k archivos con el antivirus del runner tienen
+    # topes de 600 s cada uno — el falso negativo por tope del JOB sería la
+    # peor forma de perder una corrida.
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    steps:
+      - name: Clonar el repositorio
+        uses: actions/checkout@v7
+      - name: Preparar Node 26 (motor de los scripts de pegamento)
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - name: Cachear el almacén pnpm del pin
+        uses: actions/cache@v4
+        with:
+          path: ~\AppData\Local\pnpm\store
+          key: pnpm-pin-win-${{ hashFiles('suite.pin.json') }}
+      - name: Materializar el vendor del pin (clon de solo-lectura del original)
+        run: node scripts/vendor.mjs
+      - name: Build standalone (vendor → overlays → install → build → artefacto)
+        run: node scripts/build.mjs
+      - name: Tender el paquete (pin + sidecar + artefacto + kit + PG recortado + Node)
+        run: node scripts/empaquetar.mjs
+      - name: Instalar el CLI de Tauri 2 (el que produce NSIS y MSI)
+        run: npm install -g @tauri-apps/cli@2
+      # El overlay del PAQUETE: los bundle.resources viven SOLO aquí — el
+      # build script de Tauri VALIDA las rutas al compilar y el paquete
+      # existe únicamente tras el staging (los jobs rust/rust-windows
+      # compilan la cáscara sin él, con la config base).
+      #
+      # La UNIDAD CORTA (X:): makensis/NSIS topa con el límite de 260
+      # caracteres de Windows al ABRIR los archivos del paquete — el
+      # staging ya APLANÓ el artefacto (ruta más larga 175, antes 294 con
+      # los hashes de pnpm) pero el workspace del runner (D:\a\…\construchub-
+      # suite-pc) se come casi todo el margen: mapear a X: deja el build
+      # holgado. El aplanado es del PRODUCTO (la máquina del usuario
+      # también instala); el subst es del RUNNER (el usuario instala en su
+      # propio LOCALAPPDATA, ya con margen).
+      - name: Mapear el workspace a una unidad corta (límite de 260 de NSIS)
+        run: |
+          if (Test-Path X:\) { subst X: /d }
+          subst X: $env:GITHUB_WORKSPACE
+      - name: "Producir los instaladores (tauri build: NSIS español + MSI)"
+        run: tauri build --config tauri.conf.paquete.json
+        working-directory: X:\src-tauri
+      # El runtime de WebView2: las imágenes de runner (Server 2022/2025)
+      # traen el NAVEGADOR Edge pero NO el runtime de WebView2 — una máquina
+      # de usuario real (Windows 10/11 actualizado) sí lo trae de fábrica.
+      # Sin él, el instalador NSIS de Tauri corre su bootstrapper embebido y
+      # ABORTA la instalación si no logra instalar el runtime (el runner no
+      # puede elevar) — la lección de la corrida 53342008081: el instalador
+      # murió a los 17 s sin tender nada. El criterio de F.1 es «Windows 10
+      # y 11 vírgenes» DE USUARIO: el runner se pone a la altura de esa
+      # máquina por la vía oficial (el MISMO bootstrapper que embebemos),
+      # ANTES de la prueba. El caso «máquina sin runtime y sin red» — el
+      # instalador offline completo de WebView2, +~127 MiB — es decisión de
+      # F.3, anotada en la bitácora de esta sesión.
+      - name: Asegurar el runtime de WebView2 (la imagen del runner no lo trae)
+        shell: pwsh
+        run: |
+          # La MISMA detección del instalador de Tauri (webview2.nsh): el
+          # valor «pv» de EdgeUpdate, HKLM primero y HKCU de respaldo (el
+          # bootstrapper puede instalar por usuario si no logra elevar).
+          $guid = '{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
+          function Get-Webview2Pv {
+            # HKLM con WOW6432Node (vista 32-bit, como lee webview2.nsh en
+            # x64) y HKCU en la vista NATIVA (la plantilla no usa WOW6432Node
+            # en HKCU): espejo exacto de la detección del instalador.
+            foreach ($colmena in "HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\$guid",
+                                 "HKCU:\SOFTWARE\Microsoft\EdgeUpdate\Clients\$guid") {
+              $pv = (Get-ItemProperty -Path $colmena -ErrorAction SilentlyContinue).'pv'
+              if ($pv) { return $pv }
+            }
+            return $null
+          }
+          $pv = Get-Webview2Pv
+          if ($pv) {
+            Write-Host "runtime de WebView2 ya presente: $pv"
+          } else {
+            Write-Host "instalando el runtime de WebView2 (bootstrapper oficial, silencioso)"
+            $descarga = "$env:TEMP\MicrosoftEdgeWebview2Setup.exe"
+            Invoke-WebRequest -Uri 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $descarga
+            Start-Process -FilePath $descarga -ArgumentList '/silent','/install' -Wait
+            $pv = Get-Webview2Pv
+            if (-not $pv) { throw 'el runtime de WebView2 no quedó instalado' }
+            Write-Host "runtime de WebView2 instalado: $pv"
+          }
+      - name: Prueba de instalación — instalación limpia con arranque real (criterio PC-F-F.1)
+        run: node scripts/prueba-instalacion.mjs
+      - name: Guardar los instaladores como artefactos del flujo
+        uses: actions/upload-artifact@v4
+        with:
+          name: instaladores-${{ matrix.os }}
+          path: |
+            src-tauri/target/release/bundle/nsis/*.exe
+            src-tauri/target/release/bundle/msi/*.msi
+          retention-days: 7
+          if-no-files-found: error

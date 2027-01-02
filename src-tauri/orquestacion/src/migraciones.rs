@@ -10,9 +10,10 @@
 //   2. MIGRACIONES del original SOLO SI FALTAN: consulta la tabla
 //      `_prisma_migrations` de la base del territorio (la verdad única que
 //      el propio `prisma migrate deploy` deja) y la compara con las
-//      migraciones que trae el VENDOR del pin (apps/plataforma/prisma/
-//      migrations — ADR-0004: el original es el dueño único de las
-//      migraciones, este repo jamás las bifurca):
+//      migraciones que trae la FUENTE (apps/plataforma/prisma/migrations
+//      del VENDOR del pin en desarrollo, o su copia VERBATIM en el kit del
+//      paquete instalado — PC-F-F.1; ADR-0004: el original es el dueño
+//      único de las migraciones, este repo jamás las bifurca):
 //        - si TODAS las del disco ya están registradas → NADA que hacer:
 //          ni se lanza pnpm ni se re-aplica migración alguna (el segundo
 //          arranque no re-aplica nada — criterio literal de la sección);
@@ -64,7 +65,25 @@ use crate::{Cancelacion, Configuracion, Fallo, Registro};
 /** Base de mantenimiento del clúster: contra ella se conecta el CREATE. */
 const BASE_MANTENIMIENTO: &str = "postgres";
 
-// ---------- migraciones del disco (vendor del pin) ------------------------------
+// ---------- migraciones del disco: el kit del paquete o el vendor del pin -------
+
+/** De dónde salen el CLI del prisma y las migraciones del original
+ *  (PC-F-F.1): el PAQUETE instala su propio kit — `migraciones/` con el
+ *  prisma de la versión del pin, SU prisma.config.ts y SUS carpetas
+ *  prisma/{schema.prisma,migrations} copiadas VERBATIM del vendor por
+ *  scripts/empaquetar.mjs (ADR-0004 intacto: los bits son los del clon,
+ *  nada se bifurca) — y el desarrollo sigue usando el vendor de siempre.
+ *  La presencia del node_modules del kit decide: la FORMA del paquete es
+ *  el hecho, sin bandera alguna (el instalador pone lo uno o el otro,
+ *  jamás ambos). */
+enum FuenteMigraciones {
+    /// El kit del paquete instalado (`<raiz>/migraciones`): el prisma CLI
+    /// corre con el Node del paquete (`runtime/node.exe`), sin pnpm ni
+    /// vendor en la máquina del usuario.
+    Kit(PathBuf),
+    /// El vendor del clon del pin (`apps/plataforma`): pnpm de siempre.
+    Vendor(PathBuf),
+}
 
 /** La carpeta del vendor donde viven el CLI y las migraciones del original
  *  (la MISMA que usa el paso de deploy de C.2: apps/plataforma del clon). */
@@ -75,16 +94,48 @@ fn carpeta_app_vendor(raiz: &Path) -> PathBuf {
         .join("plataforma")
 }
 
-/** Lista las migraciones que trae el vendor del pin: los DIRECTORIOS de
- *  apps/plataforma/prisma/migrations (migration_lock.toml y demás archivos
- *  planos no son migraciones). El orden es el del nombre de carpeta, el
- *  mismo con que prisma las registra en _prisma_migrations. */
+/** Resuelve la fuente de migraciones por la forma de la raíz (ver el enum):
+ *  kit si `<raiz>/migraciones/node_modules` existe, vendor si no. */
+fn fuente_migraciones(raiz: &Path) -> FuenteMigraciones {
+    let kit = raiz.join("migraciones");
+    if kit.join("node_modules").is_dir() {
+        FuenteMigraciones::Kit(kit)
+    } else {
+        FuenteMigraciones::Vendor(carpeta_app_vendor(raiz))
+    }
+}
+
+/** La carpeta prisma/migrations de la fuente resuelta (kit o vendor). */
+fn carpeta_migraciones(fuente: &FuenteMigraciones) -> PathBuf {
+    fuente_dir(fuente).join("prisma").join("migrations")
+}
+
+/** El directorio raíz de la fuente (el kit o la app del vendor). */
+fn fuente_dir(fuente: &FuenteMigraciones) -> &Path {
+    match fuente {
+        FuenteMigraciones::Kit(kit) => kit,
+        FuenteMigraciones::Vendor(vendor) => vendor,
+    }
+}
+
+/** Lista las migraciones que trae la fuente (kit del paquete o vendor del
+ *  pin): los DIRECTORIOS de prisma/migrations (migration_lock.toml y demás
+ *  archivos planos no son migraciones). El orden es el del nombre de
+ *  carpeta, el mismo con que prisma las registra en _prisma_migrations. */
 fn listar_migraciones_disco(raiz: &Path) -> Result<Vec<String>, String> {
-    let carpeta = carpeta_app_vendor(raiz).join("prisma").join("migrations");
+    let fuente = fuente_migraciones(raiz);
+    let carpeta = carpeta_migraciones(&fuente);
+    let pista = match &fuente {
+        FuenteMigraciones::Kit(_) => {
+            "el paquete quedó a medias (falta el kit de migraciones)".into()
+        }
+        FuenteMigraciones::Vendor(_) => "¿se corrió node scripts/build.mjs? (ADR-0004: las \
+             migraciones viven en el clon del pin)"
+            .to_string(),
+    };
     let entradas = std::fs::read_dir(&carpeta).map_err(|_| {
         format!(
-            "no se pudo leer el árbol de migraciones del vendor ({}) — ¿se corrió node \
-                 scripts/build.mjs? (ADR-0004: las migraciones viven en el clon del pin)",
+            "no se pudo leer el árbol de migraciones ({}) — {pista}",
             carpeta.display()
         )
     })?;
@@ -99,8 +150,12 @@ fn listar_migraciones_disco(raiz: &Path) -> Result<Vec<String>, String> {
         }
     }
     if nombres.is_empty() {
+        let de = match &fuente {
+            FuenteMigraciones::Kit(_) => "el kit del paquete",
+            FuenteMigraciones::Vendor(_) => "el vendor",
+        };
         return Err(format!(
-            "el vendor no trae migración alguna en {} — el pin está incompleto o corrupto",
+            "{de} no trae migración alguna en {} — el pin está incompleto o corrupto",
             carpeta.display()
         ));
     }
@@ -230,31 +285,70 @@ pub(crate) fn preparar(
     }
 
     // 5. Falta al menos una (primer arranque del perfil, base nueva, o el
-    //    pin adelantó migraciones): el MISMO deploy de C.2, del vendor del
-    //    pin, con DATABASE_URL por entorno del proceso (directriz 2).
-    let carpeta = carpeta_app_vendor(&cfg.raiz);
-    if !carpeta.join("node_modules").is_dir() {
-        return Err(Fallo::PreparacionBase {
-            detalle: "el vendor no está instalado (falta node_modules de apps/plataforma) — \
-                      correr antes: node scripts/build.mjs"
-                .into(),
-        });
-    }
-    let salida = Command::new("pnpm")
-        .args(["exec", "prisma", "migrate", "deploy"])
-        .current_dir(&carpeta)
-        .env("DATABASE_URL", &cfg.pg_url)
-        .output();
-    let salida = match salida {
+    //    pin adelantó migraciones): el MISMO deploy de C.2 desde la FUENTE
+    //    resuelta — el kit del paquete (F.1: prisma del pin con el Node
+    //    del paquete, sin vendor en la máquina del usuario) o el vendor de
+    //    siempre (desarrollo) — con DATABASE_URL por entorno del proceso
+    //    (directriz 2).
+    let fuente = fuente_migraciones(&cfg.raiz);
+    let carpeta = fuente_dir(&fuente).to_path_buf();
+    let lanzamiento = match &fuente {
+        // El kit: node <kit>/node_modules/prisma/build/index.js migrate
+        // deploy, con cwd=<kit> — prisma.config.ts (copiado del vendor)
+        // fija schema y carpeta de migraciones por rutas relativas.
+        FuenteMigraciones::Kit(kit) => {
+            let cli = kit
+                .join("node_modules")
+                .join("prisma")
+                .join("build")
+                .join("index.js");
+            if !cli.is_file() || !kit.join("prisma.config.ts").is_file() {
+                return Err(Fallo::PreparacionBase {
+                    detalle: "el kit de migraciones del paquete quedó incompleto (falta el \
+                              CLI de prisma o su prisma.config.ts) — reinstalar la app"
+                        .into(),
+                });
+            }
+            Command::new(super::programa_node(&cfg.raiz))
+                .arg(&cli)
+                .args(["migrate", "deploy"])
+                .current_dir(kit)
+                .env("DATABASE_URL", &cfg.pg_url)
+                .output()
+        }
+        // El vendor: pnpm de siempre (la vía de C.2 y del desarrollo).
+        FuenteMigraciones::Vendor(app) => {
+            if !app.join("node_modules").is_dir() {
+                return Err(Fallo::PreparacionBase {
+                    detalle: "el vendor no está instalado (falta node_modules de \
+                              apps/plataforma) — correr antes: node scripts/build.mjs"
+                        .into(),
+                });
+            }
+            Command::new("pnpm")
+                .args(["exec", "prisma", "migrate", "deploy"])
+                .current_dir(app)
+                .env("DATABASE_URL", &cfg.pg_url)
+                .output()
+        }
+    };
+    let salida = match lanzamiento {
         Ok(s) => s,
         Err(fallo) => {
+            let (programa, pista) = match &fuente {
+                FuenteMigraciones::Kit(_) => (
+                    "el Node del paquete",
+                    "el kit del instalador quedó a medias — reinstalar la app",
+                ),
+                FuenteMigraciones::Vendor(_) => (
+                    "pnpm",
+                    "la versión exacta del original la instala node scripts/build.mjs",
+                ),
+            };
             return Err(Fallo::Migraciones {
                 carpeta,
-                salida: format!(
-                    "no se pudo lanzar pnpm ({fallo}) — la versión exacta del original la \
-                     instala node scripts/build.mjs"
-                ),
-            })
+                salida: format!("no se pudo lanzar {programa} ({fallo}) — {pista}"),
+            });
         }
     };
     if !salida.status.success() {
@@ -352,5 +446,37 @@ mod pruebas {
             "el fallo cita el árbol: {fallo}"
         );
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /** La fuente se decide por la FORMA de la raíz (PC-F-F.1): el kit del
+     *  paquete manda cuando su node_modules existe; sin kit, el vendor de
+     *  siempre. Sin banderas: quien instala decide poniendo una forma u
+     *  otra — esta prueba clava el contrato. */
+    #[test]
+    fn la_fuente_de_migraciones_es_el_kit_del_paquete_cuando_existe() {
+        let raiz = std::env::temp_dir().join(format!(
+            "migraciones-fuente-{}-{}",
+            std::process::id(),
+            "kit"
+        ));
+        let _ = std::fs::remove_dir_all(&raiz);
+        // Sin kit: la fuente es el vendor.
+        assert!(matches!(
+            fuente_migraciones(&raiz),
+            FuenteMigraciones::Vendor(_)
+        ));
+        // Con el node_modules del kit: la fuente es el kit (y SU carpeta de
+        // migraciones — la copia verbatim del vendor, no la del vendor).
+        let kit = raiz.join("migraciones");
+        std::fs::create_dir_all(kit.join("node_modules")).expect("no se pudo crear el kit");
+        let FuenteMigraciones::Kit(resuelta) = fuente_migraciones(&raiz) else {
+            panic!("el kit presente no ganó la resolución de la fuente");
+        };
+        assert_eq!(resuelta, kit);
+        assert_eq!(
+            carpeta_migraciones(&fuente_migraciones(&raiz)),
+            kit.join("prisma").join("migrations")
+        );
+        let _ = std::fs::remove_dir_all(&raiz);
     }
 }

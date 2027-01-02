@@ -5,8 +5,8 @@
 > de la última sesión y la sección indicada del Plan Maestro. Después
 > continúa exactamente donde dice «PRÓXIMA SECCIÓN».
 
-**Última actualización:** 2027-01-02 (sesión 20) · **Bitácora vigente:**
-[`2027-01-02-sesion-20-pc-f-e-5.md`](2027-01-02-sesion-20-pc-f-e-5.md)
+**Última actualización:** 2027-01-03 (sesión 21) · **Bitácora vigente:**
+[`2027-01-03-sesion-21-pc-f-f-1.md`](2027-01-03-sesion-21-pc-f-f-1.md)
 
 ## Dónde estamos
 
@@ -83,43 +83,76 @@
   decisiones de la sesión: **arranque limpio** de datos de producción
   (D.2 se mantiene), catálogo desde la **semilla empaquetada**, proyecto
   nuevo con borrado del viejo por el propietario.
+- **Fase PC-F-F (empaquetado y distribución): ABIERTA — F.1 CERRADA.**
+  F.1 (sesión 21): **el paquete instalable existe y se prueba limpio en las
+  dos generaciones de Windows** — el instalador NSIS en español (por
+  usuario, sin UAC) y el MSI (es-ES) tienden junto al exe la FORMA DE RAÍZ
+  del producto: pin + sidecar + artefacto standalone del pin + **el KIT de
+  migraciones** (el prisma CLI de la versión del pin + las migraciones
+  copiadas verbatim del vendor — `migrate deploy` sin pnpm ni vendor en la
+  máquina del usuario, verificado: 11/11 contra un PG real) + **el PG
+  embebido RECORTADO** (share/locale fuera: 77,3 MiB contra los 100,3 de
+  B.3) + **el Node pineado** (`node.pin.json`: v26.15.1 win-x64 con
+  SHA-256 oficial). **El cableado del clúster embebido aterrizó** (el
+  pendiente de D.1/F.1): la cáscara asegura el clúster del paquete antes
+  de cada arranque local, refresca la URL del perfil con el puerto real de
+  la sesión y la PERSISTE en perfiles.json (`fijar_url_activa` del motor,
+  con SU unitaria — el sync releerá el disco, no la memoria; solo si el
+  puerto cambió) y
+  lo BAJA al cerrar (sin huérfanos); el asistente ya no exige URLs (vacío
+  = la base de la app, compuesta desde el nombre del territorio) y
+  `pg-embebido.mjs --arrancar` es idempotente contra el clúster residente.
+  **Criterio «instalación limpia en un Windows 10 y un 11 vírgenes»**: el
+  job `empaquetado` de la CI (matriz windows-2022/windows-2025) instala
+  silencioso, corre el PRIMER ARRANQUE REAL de la cadena completa contra
+  el paquete, verifica la salida limpia y el segundo arranque, desinstala
+  y MIDE el peso (el desglose: ~404 MiB lógicos tendidos; el kit de prisma
+  es el más pesado — podada la familia Studio, −45 MiB). La CI instala el
+  runtime de WebView2 ANTES de la prueba: las imágenes de runner traen el
+  navegador Edge pero NO el runtime (una máquina de usuario real sí) — sin
+  él, el instalador NSIS corre el bootstrapper embebido y ABORTA en
+  silencio sin tender nada (lección cobrada en las corridas de F.1). Los
+  instaladores quedan como artefactos del flujo hasta F.4.
 - Repo público con licencia MIT: `Reidel-GodOfWar/construchub-suite-pc`.
 - Pin sin cambios: `995a8e45…` de `suite.pin.json`.
 
-## ▶ PRÓXIMA SECCIÓN: PC-F-F.1 — Instaladores de Windows
+## ▶ PRÓXIMA SECCIÓN: PC-F-F.2 — Auto-actualización
 
 **Qué hay que hacer** (criterio completo en el
 [Plan Maestro §9](../planificacion/Plan-Maestro.md#9-fase-pc-f-f--empaquetado-y-distribucin-m6)):
 
-1. Crear la rama `fase/pc-f-f-1-instaladores` desde `develop`.
-2. Instaladores **NSIS en español** + **MSI** para la cáscara Tauri 2, el
-   bootstraper de **WebView2**, y la **medición de peso del paquete** (el
-   PG embebido pesa; el recorte fino de `share/` — pendiente de la tabla
-   de abajo — es de esta cocina). La CI de Windows ya compila la cáscara
-   (`rust-windows`); el release automático con etiquetas es F.4.
-3. Criterio: **instalación limpia en un Windows 10 y un 11 vírgenes** —
-   los instaladores se prueban en los runners de GitHub (la app completa
-   exige WebView2 y PG embebido: el flujo de instalación queda documentado
-   con evidencia de los jobs).
-4. Cerrar: PR a `develop`, bitácora de sesión, `ESTADO-ACTUAL` apuntando
-   a F.2 (auto-actualización) y entrada en el `CHANGELOG`.
+1. Crear la rama `fase/pc-f-f-2-auto-actualizacion` desde `develop`.
+2. La auto-actualización de la app instalada: las **claves del updater**
+   de Tauri (firma de artefactos — GENERARLAS y guardar la privada por
+   canal seguro, jamás en el repo), el `latest.json` publicado en GitHub
+   Releases (el patrón del envoltorio previo de PreconsNav, que ya hizo
+   esto) y la configuración `plugins.updater` de la cáscara.
+3. Criterio: **actualización de prueba de una versión a la siguiente** —
+   instalar la versión N (los artefactos del job `empaquetado` de la CI
+   ya existen), publicar la N+1 y verificar que la app instalada la
+   detecta, descarga e instala.
+4. OJO: F.4 (`release.yml`) publica en Releases con etiquetas `v*` — F.2
+   define el FORMATO (`latest.json` + claves) que F.4 consume; conviene
+   coordinar ambas en el diseño de la sesión.
+5. Cerrar: PR a `develop`, bitácora de sesión, `ESTADO-ACTUAL` apuntando
+   a F.3 (firma de código, decisión del orquestador) y entrada en el
+   `CHANGELOG`.
 
-**Nota de entorno:** el empaquetado NSIS/MSI lo corren los jobs de
-Windows de la CI (aquí no hay Wine ni instaladores); el trabajo local de
-F.1 es la configuración de Tauri (`tauri.conf.json`, recursos del
-artefacto y del PG embebido) y los flujos. La credencial Neon del
-territorio nuevo se pidió/entregó por el chat de la sesión 20 (directriz
-2); la corrida real de F.1 no la necesita.
+**Nota de entorno:** la clave PRIVADA del updater la genera esta sección
+(canal privado al orquestador — directriz 2); la prueba de «actualizar de
+N a N+1» necesita dos versiones publicadas: se puede simular con dos
+corridas locales del bundler (endpoint de `latest.json` apuntando a un
+servidor local — la prueba de F.2 lo diseña así).
 
 ## Pendientes del orquestador (no bloquean PC-F-F.1)
 
 | Pendiente | Sección donde se decide | Estado |
 |---|---|---|
 | **⚠️ BORRAR el proyecto Neon VIEJO del territorio** (la contraseña real quedó como vector de prueba en los commits de E.3, ya en `develop` de GitHub y en los PRs cerrados) — el proyecto fue RECREADO en la sesión 20 (id `dawn-truth-34797663`, credencial nueva entregada por el chat); la fuga solo muere cuando el VIEJO se borra desde la consola de la cuenta donde vive | PC-F-E.5 | **URGENTE** (sesión 20): borrar `isla-juventud-db` viejo desde la consola de Neon de la cuenta original |
-| Cableado del clúster embebido con el arranque de la app (quién llama a `pg-embebido.mjs --arrancar` y cómo persiste el puerto por territorio) | PC-F-D.1 / PC-F-F.1 | Abierto (puerta y clúster ya existen; con D.1 la URL del perfil puede nombrar una base inexistente y el arranque la crea — el cableado no exige cambios de código) |
+| Cableado del clúster embebido con el arranque de la app (quién llama a `pg-embebido.mjs --arrancar` y cómo persiste el puerto por territorio) | PC-F-D.1 / PC-F-F.1 | **RESUELTO** (sesión 21): la CÁSCARA asegura el clúster del paquete antes de cada arranque local (gobierno por el Node del paquete, idempotente contra el residente), refresca la URL del perfil con el puerto real en CADA arranque (la URL de perfiles.json ES la persistencia) y lo baja al cerrar — sin huérfanos |
+| Recorte fino de `share/` del PG embebido (~25 MiB de locales) con la medición en frío ya publicada | PC-F-F.1 | **RESUELTO** (sesión 21): `share/locale` recortado en el staging del paquete (−23 MiB: 77,3 MiB contra 100,3 de B.3); el resto de share/ queda íntegro (postgres.bki, timezoneset) |
 | Carpeta de respaldos única vs una por territorio (hoy: única, archivos con el nombre del suyo — cambio de una línea si se prefiere) | PC-F-D.3 | Abierto (no bloquea) |
-| Recorte fino de `share/` del PG embebido (~25 MiB de locales) con la medición en frío ya publicada | PC-F-F.1 | Abierto |
-| Firma de código del instalador | PC-F-F.3 | Abierto |
+| Firma de código del instalador — y de propina: el WebView2 **offlineInstaller** completo (+~127 MiB fijos, instalación sin red alguna) vs el `embedBootstrapper` que F.1 dejó puesto | PC-F-F.3 | Abierto (decisión orquestador) |
 | Confirmar la cuenta titular del repo (`Reidel-GodOfWar`) como dueña definitiva | PC-F-A.3 | Abierto |
 | Infra Neon del territorio `isla-juventud-db` | PC-F-E.2 | **RESUELTO Y RECREADO** (sesiones 17 y 20): la base del territorio quedó en el linaje del pin con el esquema sync, la identidad y DESDE E.5 el catálogo v39 completo (bootstrap + primera carga + corrida real en verde; la credencial vive solo en el canal privado) |
 | Conectar el endpoint del proyecto Neon en la app por la UI de perfiles — la credencial la introduce el usuario; jamás al repo | PC-F-C.3 / PC-F-E.2 | Resuelto en su mitad local (C.3) |

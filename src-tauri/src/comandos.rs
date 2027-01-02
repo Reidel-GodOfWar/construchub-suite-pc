@@ -199,6 +199,32 @@ pub fn perfiles_alta(
 ) -> Result<PerfilVista, String> {
     pagina_local(&vista)?;
     let dir = dir_config_del_usuario().map_err(|fallo| fallo.to_string())?;
+    // PC-F-F.1 — URL VACÍA = LA BASE EMBEBIDA DEL PAQUETE: el producto
+    // instala su propio PostgreSQL y el usuario del escritorio no tiene por
+    // qué saber de URLs — el asistente deja el campo vacío y AQUÍ se
+    // compone la URL del territorio (el nombre de la base sale del nombre
+    // del territorio; el puerto es un interín que el clúster refresca en
+    // cada arranque). Si el paquete no trae clúster (desarrollo), la URL
+    // vacía se rechaza como antes: sin clúster propio no hay nada que
+    // componer.
+    let url = if url.trim().is_empty() {
+        let semilla = format!(
+            "postgresql://suite@127.0.0.1:5432/{}",
+            nombre_base_del_territorio(&nombre)
+        );
+        let (url_real, aseguro) =
+            crate::asegurar_cluster_embebido(&dir, &semilla).map_err(|fallo| fallo.to_string())?;
+        if !aseguro {
+            return Err(
+                "la URL de la base local no puede quedar vacía: esta instalación no trae el \
+                 clúster embebido del paquete (desarrollo) — escribe la URL de tu base local"
+                    .into(),
+            );
+        }
+        url_real
+    } else {
+        url.trim().to_string()
+    };
     let mut registro = cargar(&dir).map_err(|fallo| fallo.to_string())?;
     let perfil = registro
         .dar_alta(&nombre, &url, neon.as_deref())
@@ -779,4 +805,32 @@ pub fn sync_conflicto_resolver(
     };
     let perfil = perfil_activo_sync()?;
     construchub_orquestacion::sync::resolver_conflicto(&perfil.url_base, &uuid, decision)
+}
+
+/** El nombre de BASE de DATOS del territorio (PC-F-F.1): `territorio_<slug>`
+ *  con el slug ASCII del nombre — minúsculas, dígitos y guiones bajos; los
+ *  caracteres acentuados y extranjeros se omiten (la normalización Unicode
+ *  no existe en std y una base con acentos no es portable entre clústeres).
+ *  La forma es la MISMA que exigen las URLs del territorio de siempre
+ *  (isla_juventud, cayo_largo…): el asistente ya la usaba como ejemplo. */
+fn nombre_base_del_territorio(nombre: &str) -> String {
+    let mut slug = String::new();
+    for caracter in nombre.chars() {
+        if caracter.is_ascii_alphanumeric() {
+            slug.push(caracter.to_ascii_lowercase());
+        } else if caracter.is_ascii_whitespace() || caracter == '-' || caracter == '_' {
+            slug.push('_');
+        }
+        // lo demás (acentos, signos) se omite — ver el comentario de arriba
+    }
+    let slug: String = slug
+        .split('_')
+        .filter(|trozo| !trozo.is_empty())
+        .collect::<Vec<_>>()
+        .join("_");
+    if slug.is_empty() {
+        "territorio".into()
+    } else {
+        format!("territorio_{slug}")
+    }
 }
