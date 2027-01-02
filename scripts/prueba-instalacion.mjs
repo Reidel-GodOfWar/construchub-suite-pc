@@ -18,8 +18,14 @@
 //      registro capturado — la cadena COMPLETA de la fase D y E contra el
 //      paquete: clúster embebido (initdb del PG del paquete con el Node del
 //      paquete) → migraciones por el KIT (sin vendor) → semilla → sidecar →
-//      SIDECAR_LISTO → WebView. El marcador de éxito es la línea de la
-//      cáscara «WebView apuntada a la suite local».
+//      SIDECAR_LISTO → WebView. Los DOS marcadores de éxito (las líneas de
+//      la cáscara tras SIDECAR_LISTO): el PRIMER arranque de un territorio
+//      VACÍO entrega las credenciales POR PANTALLA (D.2 — la WebView va a
+//      la página de credenciales, «credenciales iniciales pendientes»);
+//      tras el «clic» del botón «Entrar a la suite» (el MISMO cambio que
+//      hace marcar_mostrada de semilla.rs, aplicado al archivo del usuario),
+//      el SEGUNDO arranque entra DIRECTO a la suite («WebView apuntada a la
+//      suite local»). El criterio ejercita los DOS caminos de la entrega.
 //   4. SALIDA LIMPIA: taskkill SIN /F (WM_CLOSE, como cerrar la ventana) →
 //      la app detiene el runtime Y el clúster — se verifica que NO queda
 //      postgres.exe ni node.exe vivos (la disciplina de C.2/F.1).
@@ -52,6 +58,26 @@ const BUNDLE = join(RAIZ, 'src-tauri', 'target', 'release', 'bundle')
 /** El nombre del producto (el exe y las carpetas del instalador). */
 const PRODUCTO = JSON.parse(readFileSync(join(RAIZ, 'src-tauri', 'tauri.conf.json'), 'utf8'))
   .productName
+
+/** La carpeta de configuración del usuario (la MISMA que resuelve el motor:
+ *  %APPDATA%\construchub-suite-pc — NOMBRE_APP de perfiles.rs). */
+function dirConfigApp() {
+  return join(process.env.APPDATA || '', 'construchub-suite-pc')
+}
+
+/** La base del perfil de prueba (el nombre también nombra el archivo de la
+ *  semilla: semilla-<base>.json — ver el «clic» del segundo arranque). */
+const BASE_PRUEBA = 'territorio_prueba_instalacion'
+
+// Los DOS marcadores de éxito de la cáscara (src-tauri/src/lib.rs, tras
+// SIDECAR_LISTO): la línea del contrato de siempre y la de la ENTREGA DE
+// CREDENCIALES de D.2 — el primer arranque de un territorio vacío termina
+// en la página de credenciales, no en la suite (lección cazada en la
+// revisión previa a la fusión: nadie pulsa «Entrar a la suite» en la CI y
+// el test habría esperado 420 s un marcador que corresponde al SEGUNDO
+// arranque).
+const MARCADOR_SUITE = 'WebView apuntada a la suite local'
+const MARCADOR_CREDENCIALES = 'credenciales iniciales pendientes'
 
 // ---------- utilidades --------------------------------------------------------
 
@@ -302,12 +328,13 @@ function instalarNsis(exe) {
 
 // ---------- 3. el primer arranque real -------------------------------------------
 
-function primerArranque({ exeApp }) {
-  console.log('— PRIMER ARRANQUE REAL: el perfil de prueba y la cadena completa del paquete —')
+function primerArranque({ exeApp }, marcador) {
+  console.log(`— ARRANQUE REAL: el perfil de prueba y la cadena completa del paquete —`)
+  console.log(`  · marcador de éxito esperado: «${marcador}»`)
   // El perfil de prueba: un territorio con URL local de interín — el cableado
   // de F.1 asegura el CLÚSTER DEL PAQUETE y refresca el puerto real. La
   // identidad de equipo fija evita generar una por corrida (determinista).
-  const dirConfig = join(process.env.APPDATA || '', 'construchub-suite-pc')
+  const dirConfig = dirConfigApp()
   mkdirSync(dirConfig, { recursive: true })
   writeFileSync(
     join(dirConfig, 'perfiles.json'),
@@ -322,10 +349,10 @@ function primerArranque({ exeApp }) {
             nombre: 'Isla de la Juventud',
             // El PUERTO (1) es deliberadamente inservible: el cableado de F.1
             // asegura el clúster del paquete y REFRESCA la URL con el puerto
-            // real de la sesión (y desde este mismo commit la PERSISTE de
-            // vuelta en este archivo — fijar_url_activa). El puerto de la
-            // siembra solo prueba que el clúster manda, no el archivo.
-            url: 'postgresql://suite@127.0.0.1:1/territorio_prueba_instalacion',
+            // real de la sesión (y la PERSISTE de vuelta en este archivo —
+            // fijar_url_activa). El puerto de la siembra solo prueba que el
+            // clúster manda, no el archivo.
+            url: `postgresql://suite@127.0.0.1:1/${BASE_PRUEBA}`,
             neon: null,
             adjuntos_nube: false,
             cloudinary: null,
@@ -359,17 +386,35 @@ function primerArranque({ exeApp }) {
   añadir(proceso.stderr)
   const todoElRegistro = () => registro.join('')
 
-  // El marcador de éxito: la WebView apuntando a la suite local (la línea
-  // que la cáscara imprime tras SIDECAR_LISTO). El fallo: la primera «✗»
-  // con su diagnóstico — ambos vigilados en el mismo sondeo.
+  // El marcador de éxito (por parámetro: credenciales el primer arranque de
+  // un territorio vacío, la suite el segundo — ver los constantes arriba).
+  // El fallo: la primera «✗» con su diagnóstico — ambos vigilados en el
+  // mismo sondeo, con INFORME vivo del registro de la app: la cadena
+  // (clúster → migraciones → semilla → sidecar → SIDECAR_LISTO) se ve
+  // progresar en el log de la CI, no solo al final.
   const listo = esperar('el arranque completo del paquete', () => {
     const texto = todoElRegistro()
-    if (texto.includes('WebView apuntada a la suite local')) return 'listo'
+    if (texto.includes(marcador)) return 'listo'
     if (texto.includes('✗')) return 'fallo'
+    // El marcador del OTRO camino: la cadena llegó a SIDECAR_LISTO pero por
+    // donde no correspondía (p. ej., la suite directa cuando se esperaba la
+    // entrega de credenciales — semilla que no corrió) — nombrarlo aquí es
+    // mejor diagnóstico que dejar vencer el tope con la cadena viva.
+    const otro = marcador === MARCADOR_SUITE ? MARCADOR_CREDENCIALES : MARCADOR_SUITE
+    if (texto.includes(otro)) return 'otro'
     return null
-  }, 420)
+  }, 420, () => {
+    const lineas = todoElRegistro().split('\n').filter((l) => l.trim())
+    const ultima = lineas.at(-1) ?? '(la app aún en silencio)'
+    return `${lineas.length} líneas de la app; última: «${ultima.slice(0, 110)}»`
+  })
   if (listo === 'fallo') {
-    console.error('✗ el primer arranque del paquete falló (diagnóstico arriba, en las líneas «app> ✗ …»)')
+    console.error('✗ el arranque del paquete falló (diagnóstico arriba, en las líneas «app> ✗ …»)')
+    process.exit(1)
+  }
+  if (listo === 'otro') {
+    const otro = marcador === MARCADOR_SUITE ? MARCADOR_CREDENCIALES : MARCADOR_SUITE
+    console.error(`✗ el arranque llegó por el camino equivocado: apareció «${otro}» esperando «${marcador}»`)
     process.exit(1)
   }
   // El clúster y el sidecar viven como procesos del usuario (sin servicios).
@@ -384,7 +429,8 @@ function primerArranque({ exeApp }) {
     console.error('✗ el runtime no dejó vivo al node.exe del sidecar — la cadena quedó a medias')
     process.exit(1)
   }
-  console.log('  ✓ cadena completa: clúster del paquete arriba, migraciones por el kit, suite sirviendo, WebView apuntada')
+  const destino = marcador === MARCADOR_SUITE ? 'la suite local' : 'la página de credenciales (la entrega de D.2)'
+  console.log(`  ✓ cadena completa: clúster del paquete arriba, migraciones por el kit, suite sirviendo, WebView en ${destino}`)
   // La persistencia del PUERTO (el contrato de fijar_url_activa): perfiles.json
   // debe llevar YA la URL refrescada del clúster — el puerto inservible de la
   // siembra murió con el arranque y la BASE se conservó. El sync releerá el
@@ -393,8 +439,8 @@ function primerArranque({ exeApp }) {
   const sembrado = JSON.parse(readFileSync(join(dirConfig, 'perfiles.json'), 'utf8'))
   const urlPersistida = sembrado.perfiles[0].url
   if (
-    urlPersistida === 'postgresql://suite@127.0.0.1:1/territorio_prueba_instalacion' ||
-    !urlPersistida.endsWith('/territorio_prueba_instalacion')
+    urlPersistida === `postgresql://suite@127.0.0.1:1/${BASE_PRUEBA}` ||
+    !urlPersistida.endsWith(`/${BASE_PRUEBA}`)
   ) {
     console.error(`✗ la URL del puerto no quedó persistida (perfiles.json trae «${urlPersistida}»)`)
     process.exit(1)
@@ -467,13 +513,36 @@ function main() {
   const pv = webview2Presente()
   console.log(`  · runtime de WebView2: ${pv ?? 'AUSENTE — el instalador correría el bootstrapper embebido'}`)
   const nsis = instalarNsis(exe)
-  const arranque = primerArranque(nsis)
+  // PRIMER arranque: territorio VACÍO — la semilla de D.2 entrega las
+  // credenciales POR PANTALLA: el marcador es la línea de la cáscara que
+  // abre la PÁGINA DE CREDENCIALES (no la de la suite — ese es el camino
+  // del segundo arranque).
+  const arranque = primerArranque(nsis, MARCADOR_CREDENCIALES)
   salidaLimpia(arranque)
-  // El segundo arranque tras la salida limpia: el clúster YA está initdb-ado
-  // y migrado — la segunda corrida es la del «no re-aplica nada» (D.1) y el
-  // arranque en caliente del clúster (B.3). MISMO marcador de éxito.
-  console.log('— SEGUNDO arranque (clúster migrado: nada que reaplicar) —')
-  const segundo = primerArranque(nsis)
+  // El «clic» del botón «Entrar a la suite» (D.2): nadie lo pulsa en la CI,
+  // así que la prueba hace el MISMO cambio que su comando (marcar_mostrada
+  // de semilla.rs): mostrada=true en el registro del usuario. Sin esto, el
+  // segundo arranque VOLVERÍA a la página de credenciales (el flag es la
+  // persistencia de la entrega — «las credenciales no se pierden por un
+  // cierre a medias», semilla.rs).
+  const rutaSemilla = join(dirConfigApp(), `semilla-${BASE_PRUEBA}.json`)
+  if (!existsSync(rutaSemilla)) {
+    console.error(`✗ el primer arranque no dejó el registro de la semilla (${rutaSemilla}) — la semilla de D.2 no corrió`)
+    process.exit(1)
+  }
+  const semilla = JSON.parse(readFileSync(rutaSemilla, 'utf8'))
+  if (semilla.mostrada !== false) {
+    console.error(`✗ el registro de la semilla trae mostrada=${semilla.mostrada} — debía ser false (nadie lo ha entregado aún)`)
+    process.exit(1)
+  }
+  semilla.mostrada = true
+  writeFileSync(rutaSemilla, JSON.stringify(semilla, null, 2))
+  console.log('  · credenciales de la semilla marcadas como entregadas (el «clic» del botón «Entrar a la suite» de D.2)')
+  // SEGUNDO arranque: el clúster YA está initdb-ado y migrado (el «no
+  // re-aplica nada» de D.1, arranque en frío del clúster de B.3) Y las
+  // credenciales ya se entregaron: la WebView entra DIRECTO a la suite.
+  console.log('— SEGUNDO arranque (clúster migrado y credenciales entregadas: directo a la suite) —')
+  const segundo = primerArranque(nsis, MARCADOR_SUITE)
   salidaLimpia(segundo)
   // El NSIS desinstala también (la máquina queda limpia para el MSI). El
   // desinstalador se llama «uninstall.exe» DENTRO del directorio de
@@ -491,8 +560,8 @@ function main() {
     console.log('  · sin desinstalador visible (lo registra el instalador) — se sigue con el MSI')
   }
   probarMsi({ msi })
-  rmSync(join(process.env.APPDATA || '', 'construchub-suite-pc'), { recursive: true, force: true })
-  console.log('\n✓ criterio PC-F-F.1: instalación limpia con arranque real, salida limpia y desinstalación — en las dos generaciones de Windows')
+  rmSync(dirConfigApp(), { recursive: true, force: true })
+  console.log('\n✓ criterio PC-F-F.1: instalación limpia con arranque real (entrega de credenciales de D.2 y entrada directa a la suite), salida limpia y desinstalación — en las dos generaciones de Windows')
 }
 
 main()

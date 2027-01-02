@@ -56,8 +56,11 @@ refleja en la vista «Novedades» de la app (directriz 5 de AGENTS.md).
     aplicada al instalador) y MSI es-ES.
   - **`scripts/prueba-instalacion.mjs`** — EL CRITERIO, ejecutable en el
     runner: medición de los instaladores, NSIS /S, el primer arranque con
-    el registro de la app capturado (marcador «WebView apuntada a la
-    suite local»; los procesos vivos verificados) **y el aserto de la
+    el registro de la app capturado **exigiendo los DOS caminos de la
+    entrega de D.2** (territorio vacío → página de credenciales; tras el
+    «clic» del botón «Entrar a la suite» — el mismo cambio de
+    `marcar_mostrada` — → entrada DIRECTA a la suite; los procesos vivos
+    verificados en ambos) **y el aserto de la
     persistencia del puerto** (perfiles.json debe llevar YA la URL real
     del clúster tras el arranque — la base conservada), taskkill SIN /F
     (el cierre de ventana de siempre) y la verificación de que NO queda
