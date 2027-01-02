@@ -112,6 +112,7 @@ fn el_esquema_sync_se_instala_y_captura_como_el_diseno_manda() {
     // prueba verifica la puerta instaladora: el arranque la deja apagada y
     // el instalador se llama a mano, como en E.2.
     cfg.esquema_sync = false;
+    cfg.catalogo = false; // E.5 la prueba de hoy es del esquema sync, no del catálogo
     let manejable = arrancar(&cfg, &cancelacion_nueva())
         .expect("el arranque del territorio (con el esquema sync aún sin instalar) falló");
     let cierre = manejable.detener();

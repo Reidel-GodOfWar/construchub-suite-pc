@@ -88,10 +88,13 @@ construchub-suite-pc/
 │   │                         # inicial si la base está vacía), `respaldo`
 │   │                         # (D.3: volcado a archivo con SHA-256 y
 │   │                         # restauración verificada en transacción,
-│   │                         # sin captura de sync) y `sync` (E.3: el motor
+│   │                         # sin captura de sync), `sync` (E.3: el motor
 │   │                         # de sincronización territorial — los tres
 │   │                         # canales del diseño + adjuntos, LWW con
-│   │                         # archivo de conflictos) — por el
+│   │                         # archivo de conflictos) y `catalogo_esquema`
+│   │                         # (E.5: el DDL del catálogo precons que las
+│   │                         # migraciones del pin no traen — fuente única
+│   │                         # con la primera carga del operador) — por el
 │   │                         # `protocolo_pg` (cliente mínimo de PG con COPY
 │   │                         # y TLS/SASL al extremo remoto), los
 │   │                         # algoritmos congelados A MANO (`sha256`,
@@ -115,8 +118,9 @@ construchub-suite-pc/
 │                             # build standalone (B.2), PG embebido — pin en
 │                             # scripts/pg.pin.json + materialización y
 │                             # gobierno del clúster (B.3) —, humos (B.2/B.5),
-│                             # bootstrap del territorio Neon (E.2) e
-│                             # higiene de la CI
+│                             # bootstrap del territorio Neon (E.2), primera
+│                             # carga del catálogo precons (E.5) e higiene
+│                             # de la CI
 ├── overlays/                 # pegamento de build sobre el vendor (ADR-0004 §3):
 │                             # `plataforma-standalone` (B.2: salida standalone)
 │                             # y `adjuntos-locales` (D.4: el almacén local de

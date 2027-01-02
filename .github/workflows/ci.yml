@@ -356,6 +356,15 @@ jobs:
         working-directory: src-tauri
       - name: Bootstrap del territorio — auto-prueba completa (criterio PC-F-E.2)
         run: node scripts/neon-bootstrap.mjs --prueba
+      # PC-F-E.5 (criterio de aceptación): «conteos y SHA-256 coinciden» —
+      # la primera carga del catálogo precons, en DOS planos: la
+      # auto-prueba de la herramienta del operador (la SEMILLA REAL del
+      # pin contra un PG efímero: carga, verificación por contrato e
+      # idempotencia) y la prueba del MOTOR (tests/catalogo.rs: el DDL
+      # nuevo del arranque, el epoch que trae el catálogo entero y el
+      # delta de la versión siguiente — conteos y hash canónico A↔B).
+      - name: Primera carga — auto-prueba del operador con la semilla real (criterio PC-F-E.5)
+        run: node scripts/primera-carga.mjs --prueba
       # PC-F-E.3 (criterio de aceptación): el motor completo contra dos
       # réplicas reales — la prueba trae SU clúster para cada lado y el
       # detalle vive en la cabecera de tests/sync.rs. Con red intacta el
@@ -372,6 +381,15 @@ jobs:
       # Las verificaciones de página/menú (U7/U8) corren sin PG ni Node.
       - name: UI de sync — conflictos resueltos con evidencia y disparador (criterio PC-F-E.4)
         run: cargo test -p construchub-orquestacion --test sync_ui -- --nocapture --test-threads=1
+        working-directory: src-tauri
+      # PC-F-E.5 (criterio de aceptación, la mitad del MOTOR): el arranque
+      # instala las tablas del catálogo VACÍAS, la corrida del epoch trae el
+      # catálogo ENTERO de la semilla real y los CONTEOS y el SHA-256
+      # canónico coinciden entre ambas puntas — el detalle en la cabecera de
+      # tests/catalogo.rs (la otra mitad, la auto-prueba de la herramienta
+      # del operador, corrió antes con la semilla real).
+      - name: Primera carga — el epoch del motor, conteos y SHA-256 (criterio PC-F-E.5)
+        run: cargo test -p construchub-orquestacion --test catalogo -- --nocapture --test-threads=1
         working-directory: src-tauri
 
   # PC-F-C.1 (criterio de aceptación): la cáscara Rust pasa el formato y los

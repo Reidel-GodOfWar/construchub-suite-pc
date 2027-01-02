@@ -132,12 +132,27 @@ pub struct ConteoCanal {
 
 /// El resultado del ciclo del catálogo (los estados de @suite/sync,
 /// espejados: «sin-base», «al-dia», «actualizada» — «sin-conexion» e
-/// «invalida» aquí son el error de la corrida completa).
+/// «invalida» aquí son el error de la corrida completa; desde PC-F-E.5
+/// se suma «cargada»: la primera corrida de una base recién nacida que
+/// trae el catálogo ENTERO desde el epoch).
 #[derive(Debug, Clone, PartialEq)]
 pub enum ResultadoCatalogo {
     SinBase,
-    AlDia { servidor: i64 },
-    Actualizada { version_base: i64, novedades: u64 },
+    AlDia {
+        servidor: i64,
+    },
+    Actualizada {
+        version_base: i64,
+        novedades: u64,
+    },
+    /// La CARGA INICIAL (PC-F-E.5): la base local nació sin catálogo y
+    /// esta corrida lo trajo TODO desde el epoch — la primera carga es del
+    /// ciclo del catálogo, igual que en el cliente del navegador (su
+    /// primera sincronización tira /api/sync?desde=0).
+    Cargada {
+        version_base: i64,
+        filas: u64,
+    },
 }
 
 /// El conteo del canal de adjuntos.
@@ -265,6 +280,10 @@ fn conteos_a_json(resumen: &ResumenCorrida) -> String {
             version_base,
             novedades,
         }) => format!("{{\"actualizada\":{version_base},\"novedades\":{novedades}}}"),
+        Some(ResultadoCatalogo::Cargada {
+            version_base,
+            filas,
+        }) => format!("{{\"cargada\":{version_base},\"filas\":{filas}}}"),
         None => "null".to_string(),
     };
     format!(
@@ -1222,24 +1241,35 @@ fn aplicar_fila_co(
 // ---------- catálogo ----------------------------------------------------------------
 
 /** El ciclo del catálogo (los cinco estados de @suite/sync espejados; aquí
- *  «sin-conexion»/«invalida» son el error de la corrida). */
+ *  «sin-conexion»/«invalida» son el error de la corrida).
+ *
+ *  PC-F-E.5 — LA PRIMERA CARGA ES DEL CICLO: el diseño §5 («Arranque de las
+ *  marcas») manda que la primera corrida con la base local recién nacida y
+ *  el extremo poblado tire TODO desde el epoch — exactamente lo que hace el
+ *  cliente del navegador con /api/sync?desde=0. La matriz de versiones:
+ *    (None, None) → sin-base: nadie publicó catálogo aún (la carga del
+ *                   operador a Neon no ha corrido — primera-carga.mjs).
+ *    (Some, None) → sin-base: el ORIGEN no publicó (no hay nada que tirar
+ *                   aunque el local tenga dato — p. ej. un respaldo
+ *                   restaurado contra un Neon recién nacido).
+ *    (None, Some) → CARGA INICIAL: el delta corre desde el epoch (0) y
+ *                   trae el catálogo entero — una sola transacción.
+ *    (Some, Some) → el diff-pull de siempre desde la versión local. */
 fn sincronizar_catalogo(
     local: &mut ClientePg,
     remota: &mut ClientePg,
 ) -> Result<ResultadoCatalogo, String> {
-    // La versión local (sin VersionBase = base sin catálogo: E.5 la carga).
     let version_local = max_version(local)?;
-    let Some(version_local) = version_local else {
-        return Ok(ResultadoCatalogo::SinBase);
-    };
     let version_remota = max_version(remota)?;
     let Some(version_remota) = version_remota else {
-        // El extremo tampoco publicó: al-dia en cero (nada que tirar).
-        return Ok(ResultadoCatalogo::AlDia {
-            servidor: version_local,
-        });
+        // El extremo no publicó: sin origen no hay ciclo (la carga inicial
+        // del operador — PC-F-E.5 — es la que publica).
+        return Ok(ResultadoCatalogo::SinBase);
     };
-    if version_remota <= version_local {
+    // Desde el epoch cuando el local nació sin catálogo (None = 0: tira
+    // TODO); desde la versión local cuando ya tiene base.
+    let desde = version_local.unwrap_or(0);
+    if version_local.is_some() && version_remota <= desde {
         return Ok(ResultadoCatalogo::AlDia {
             servidor: version_remota,
         });
@@ -1253,7 +1283,7 @@ fn sincronizar_catalogo(
     for (tabla, pk) in CATALOGO_PADRES.iter().rev() {
         let respuesta = match remota.consultar(&format!(
             "SELECT {pk} FROM public.\"{tabla}\" \
-             WHERE \"versionBase\" > {version_local} AND NOT activo"
+             WHERE \"versionBase\" > {desde} AND NOT activo"
         )) {
             Ok(respuesta) => respuesta,
             Err(fallo) if fallo.to_string().contains("42P01") => continue,
@@ -1281,7 +1311,7 @@ fn sincronizar_catalogo(
         let respuesta = remota
             .consultar(&format!(
                 "SELECT to_jsonb(t)::text FROM public.\"{tabla}\" t \
-                 WHERE t.\"versionBase\" > {version_local} AND t.activo"
+                 WHERE t.\"versionBase\" > {desde} AND t.activo"
             ))
             .map_err(|fallo| format!("no se pudo leer el delta del catálogo: {fallo}"))?;
         for fila in &respuesta.filas {
@@ -1313,7 +1343,7 @@ fn sincronizar_catalogo(
     let respuesta = remota
         .consultar(&format!(
             "SELECT to_jsonb(t)::text FROM public.\"VersionBase\" t \
-             WHERE t.\"version\" > {version_local}"
+             WHERE t.\"version\" > {desde}"
         ))
         .map_err(|fallo| format!("no se pudo leer las versiones del catálogo: {fallo}"))?;
     let mut columnas_vb: HashMap<String, Vec<String>> = HashMap::new();
@@ -1338,9 +1368,18 @@ fn sincronizar_catalogo(
     local
         .consultar(&script)
         .map_err(|fallo| format!("el delta del catálogo no se pudo aplicar: {fallo}"))?;
-    Ok(ResultadoCatalogo::Actualizada {
-        version_base: version_remota,
-        novedades,
+    // La carga inicial se reporta por su nombre: el usuario debe VER que
+    // esta corrida trajo el catálogo entero del territorio (16 847
+    // renglones en la v39 — un conteo que no se confunde con un diff).
+    Ok(match version_local {
+        None => ResultadoCatalogo::Cargada {
+            version_base: version_remota,
+            filas: novedades,
+        },
+        Some(_) => ResultadoCatalogo::Actualizada {
+            version_base: version_remota,
+            novedades,
+        },
     })
 }
 
@@ -1926,7 +1965,7 @@ impl ResumenCorrida {
         ];
         match &self.catalogo {
             Some(ResultadoCatalogo::SinBase) => {
-                partes.push("catálogo: sin base todavía (nace con la carga de E.5)".into())
+                partes.push("catálogo: sin base todavía (nace con la carga del operador)".into())
             }
             Some(ResultadoCatalogo::AlDia { servidor }) => {
                 partes.push(format!("catálogo: al día (versión {servidor})"))
@@ -1936,6 +1975,12 @@ impl ResumenCorrida {
                 novedades,
             }) => partes.push(format!(
                 "catálogo: actualizado a la versión {version_base} ({novedades} novedades)"
+            )),
+            Some(ResultadoCatalogo::Cargada {
+                version_base,
+                filas,
+            }) => partes.push(format!(
+                "catálogo: PRIMERA CARGA a la versión {version_base} ({filas} filas)"
             )),
             None => {}
         }

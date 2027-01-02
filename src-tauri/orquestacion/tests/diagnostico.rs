@@ -83,6 +83,7 @@ fn d1_fallo_de_arranque_muestra_la_pagina_de_arranque() {
     cfg.migraciones = false;
     cfg.semilla = false; // desde PC-F-D.2: sin base no hay nada que sembrar
     cfg.esquema_sync = false; // y desde E.3: nada que observar sin base
+    cfg.catalogo = false; // y desde E.5: sin base no hay dónde instalar nada
     cfg.config_dir = Some(comun::directorio_temporal("diagnostico-config-d1"));
     // Artefacto inexistente: el sidecar real valida su forma ANTES de
     // arrancar y muere con el código 1 del contrato + su «✗ …» en el
@@ -220,6 +221,7 @@ fn d4_muerte_tras_listo_muestra_la_pagina_de_muerte() {
     cfg.migraciones = false;
     cfg.semilla = false; // desde PC-F-D.2: sin base no hay nada que sembrar
     cfg.esquema_sync = false; // y desde E.3: nada que observar sin base
+    cfg.catalogo = false; // y desde E.5: sin base no hay dónde instalar nada
     cfg.proceso_sidecar = ProcesoSidecar::Personalizado {
         programa: "node".into(),
         argumentos: vec![

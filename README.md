@@ -184,8 +184,19 @@ escribir) o restaurar la perdedora (vuelve como escritura nueva del
 usuario y GANA en todo el territorio en la próxima corrida — verificado:
 decisión → corrida → convergencia, con el borrado perdedor incluido) —
 más el **disparador automático** (tras SIDECAR_LISTO, con backoff y la
-llave try_lock compartida con el manual: jamás dos corridas vivas). Sigue
-PC-F-E.5 (primera carga del catálogo y datos) según el
+llave try_lock compartida con el manual: jamás dos corridas vivas). **La
+primera carga del catálogo existe y está verificada (E.5, sesión 20 — la
+fase PC-F-E COMPLETA, M5)**: el DDL del catálogo precons que las
+migraciones del pin no traen, como fuente única (`catalogo_esquema.sql`:
+el arranque lo instala vacío en la base local; `scripts/primera-carga.mjs`
+— la herramienta del operador — siembra la **semilla empaquetada del pin**
+en el Neon del territorio: la v39 del PRECONS III, 16 847 renglones, con
+conteos y SHA-256 verificados por contrato) y **el epoch del motor**: la
+primera corrida de cada PC del territorio trae el catálogo ENTERO —
+verificado contra el Neon real recién nacido (`isla-juventud-db`, 18 797
+filas por rustls + SCRAM; el territorio arranca limpio de datos de
+producción, decisión del orquestador). Sigue PC-F-F.1 (empaquetado NSIS/MSI
+para Windows) según el
 [Plan Maestro](docs/planificacion/Plan-Maestro.md). El puntero vivo de
 «dónde continuar» está en
 [`docs/bitacora/ESTADO-ACTUAL.md`](docs/bitacora/ESTADO-ACTUAL.md).

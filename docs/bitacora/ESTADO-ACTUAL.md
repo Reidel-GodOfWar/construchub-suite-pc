@@ -5,8 +5,8 @@
 > de la última sesión y la sección indicada del Plan Maestro. Después
 > continúa exactamente donde dice «PRÓXIMA SECCIÓN».
 
-**Última actualización:** 2027-01-02 (sesión 19) · **Bitácora vigente:**
-[`2027-01-02-sesion-19-pc-f-e-4.md`](2027-01-02-sesion-19-pc-f-e-4.md)
+**Última actualización:** 2027-01-02 (sesión 20) · **Bitácora vigente:**
+[`2027-01-02-sesion-20-pc-f-e-5.md`](2027-01-02-sesion-20-pc-f-e-5.md)
 
 ## Dónde estamos
 
@@ -35,108 +35,106 @@
   `<config>/adjuntos/<territorio>/` (la carpeta la fija el sidecar por
   perfil — el aislamiento de ADR-0003 aplicado a los archivos) con URL
   relativa servida por el propio runtime; en la web, el comportamiento
-  del pin intacto. La subida opcional a Cloudinary («solo si el perfil lo
-  pide y hay red») queda como decisión del orquestador (tabla de
-  pendientes). **Criterio verificado en local (PG efímero + artefacto
+  del pin intacto. **Criterio verificado en local (PG efímero + artefacto
   real del pin con el overlay, flujo real: login de gestión → alta de
   obra → foto): con la red fuera del juego, la foto sube por el almacén
   local, sirve byte a byte y queda en la carpeta del territorio — y el
   flujo directo del cliente (anexos del expediente) tiene su extremo
   local con la forma de respuesta de Cloudinary.** La CI reproduce el
   criterio en el job `build` (`--test adjuntos`).
-- **Fase PC-F-E (sincronización territorial): ABIERTA — E.1–E.4 CERRADAS.**
-  E.1 (sesión 16): el diseño fino por módulo, **aprobado por el
-  orquestador** (motor Rust con los contratos de `@suite/sync` espejados —
-  ADR-0005; gestión por diferencial capturado por trigger + LWW por
-  (marca, equipo) + archivo de conflictos; adjuntos por réplica en segundo
-  plano; `rustls` como única dependencia nueva) — el documento:
+- **Fase PC-F-E (sincronización territorial): CERRADA — E.1–E.5 · M5
+  verificado.** E.1 (sesión 16): el diseño fino por módulo, **aprobado por
+  el orquestador** (motor Rust con los contratos de `@suite/sync`
+  espejados — ADR-0005; gestión por diferencial capturado por trigger +
+  LWW por (marca, equipo) + archivo de conflictos; adjuntos por réplica en
+  segundo plano; `rustls` como única dependencia nueva) — el documento:
   [`diseno-sync-territorial.md`](../planificacion/diseno-sync-territorial.md).
-  E.2 (sesión 17): **el territorio Neon ya existe en el linaje del pin** —
-  el SQL concreto del esquema `sync` (`sync_esquema.sql`: fuente única
-  entre el motor Rust y el bootstrap de Neon), el instalador, la prueba
-  V1–V9, el bootstrap del operador y la **corrida REAL contra
-  `isla-juventud-db`** (idempotente). El perfil creció a formato v2:
-  identidad de EQUIPO y opciones de adjuntos en la nube.
-  E.3 (sesión 18): **EL MOTOR DE SYNC EXISTE Y CORRE** — los TRES canales
-  del diseño + adjuntos, LWW por (marca, equipo) con pull por marca de
-  agua de `seq` por réplica, la corrida trazada en `sync.corridas`,
-  `rustls` como única dependencia externa, el arranque instala el esquema
-  sync y la restauración apaga la captura. **Criterio verificado en dos
-  planos**: la prueba S1–S9 (dos clústeres efímeros, suite real arriba,
-  red intermitente con `pg_ctl stop`) Y la **corrida operativa REAL contra
-  el Neon del territorio** (rustls + SCRAM-SHA-256, ida y vuelta con
-  limpieza — prueba ignorada `neon_real`, credencial por entorno).
-  E.4 (sesión 19): **LA SINCRONIZACIÓN SE VE Y SE DECIDE** — la página
-  «Sincronización…» del menú (hermana de respaldo) con el retrato del
-  territorio, «Sincronizar ahora», la última corrida, la cola pendiente
-  visible y los **conflictos con decisión asistida** (ambas filas lado a
-  lado; «mantener la ganadora» archiva sin escribir, «restaurar la
-  perdedora» la devuelve como escritura nueva del usuario — visible en la
-  cola — y GANA en todo el territorio en la próxima corrida; el borrado
-  perdedor se aplica como borrado). Las puertas `estado()` y
-  `resolver_conflicto()` en el motor (la página y la prueba usan las
-  mismas), el **disparador automático §9** (todo el bucle en el motor:
-  primera espera 30 s tras SIDECAR_LISTO, intervalo 5 min, backoff de
-  fallo hasta 15 min, cancelación cooperativa; la LLAVE try_lock compartida
-  entre el manual y el automático — jamás dos corridas vivas), armado solo
-  si el perfil trae extremo remoto, tumbado en la conmutación y en el
-  cierre. **Criterio verificado: U1–U8** (dos réplicas reales; U3 es la
-  evidencia completa: decisión → corrida → convergencia al valor ELEGIDO;
-  U4 el borrado perdedor aplicado y viajando; U6 el disparador con su
-  llave). La prueba destapó y corrigió un bug REAL de E.3 (el JSON del
-  perdedor-borrado con comillas escapadas — camino nunca ejercitado).
-  Regresión 105/105, clippy 0, rustfmt limpio.
+  E.2 (sesión 17): el territorio Neon en el linaje del pin (el SQL
+  concreto del esquema `sync` como fuente única, el bootstrap del
+  operador, la corrida real idempotente). E.3 (sesión 18): **el motor**
+  — los TRES canales del diseño + adjuntos, LWW por (marca, equipo),
+  corridas trazadas, `rustls`, arranque instalando el esquema sync y
+  restauración apagando la captura; criterio verificado S1–S9 y contra el
+  Neon real. E.4 (sesión 19): **la UI** — la página «Sincronización…»
+  (estado, cola, conflictos con decisión asistida) y el disparador
+  automático §9 con su llave try_lock; criterio U1–U8.
+  E.5 (sesión 20): **LA PRIMERA CARGA DEL CATÁLOGO — el criterio
+  «conteos y SHA-256 coinciden» verificado en dos planos**: el DDL del
+  catálogo precons que las migraciones del pin NO traen (hallazgo de
+  E.3) nace con **fuente única** (`catalogo_esquema.sql`: el arranque lo
+  instala VACÍO en la base local — paso 2c — y
+  `scripts/primera-carga.mjs`, la herramienta del operador, lo aplica y
+  siembra en el Neon del territorio); la siembra es la **semilla
+  empaquetada del pin** (v39 del PRECONS III: 39 secciones, 328 grupos,
+  1 583 subgrupos, **16 847 renglones**) con verificación por contrato
+  (conteos, VersionBase con el SHA-256 del archivo y el hash canónico del
+  contenido — la forma exacta del `to_jsonb::text` renderizada igual en
+  SQL y en JS); y **el epoch del motor** (diseño §5): la primera corrida
+  de un PC nuevo con el origen poblado trae el catálogo ENTERO — estado
+  nuevo «cargada» visible en la corrida y en la página. **El territorio
+  Neon NACIÓ DE NUEVO** (decisión del orquestador): `isla-juventud-db`
+  (id `dawn-truth-34797663`, us-east-2, PG 17) creado por la API con el
+  token del propietario (la API vive hoy en `console.neon.tech/api/v2` —
+  `api.neon.tech` desapareció del DNS), bootstrap 11/11 + primera carga
+  v39 + **corrida operativa real: 18 797 filas por rustls + SCRAM,
+  conteos y hash canónico idénticos al origen real, segunda corrida «al
+  día»** (C1–C5 la reproduce con la semilla real en la CI; la operativa
+  es la prueba ignorada `neon_real` de `tests/catalogo.rs`). Las
+  decisiones de la sesión: **arranque limpio** de datos de producción
+  (D.2 se mantiene), catálogo desde la **semilla empaquetada**, proyecto
+  nuevo con borrado del viejo por el propietario.
 - Repo público con licencia MIT: `Reidel-GodOfWar/construchub-suite-pc`.
 - Pin sin cambios: `995a8e45…` de `suite.pin.json`.
 
-## ▶ PRÓXIMA SECCIÓN: PC-F-E.5 — Primera carga del catálogo y datos
+## ▶ PRÓXIMA SECCIÓN: PC-F-F.1 — Instaladores de Windows
 
 **Qué hay que hacer** (criterio completo en el
-[Plan Maestro §8](../planificacion/Plan-Maestro.md#8-fase-pc-f-e--sincronizacin-territorial-con-neon-m5)
-y el diseño aprobado en
-[`diseno-sync-territorial.md`](../planificacion/diseno-sync-territorial.md)):
+[Plan Maestro §9](../planificacion/Plan-Maestro.md#9-fase-pc-f-f--empaquetado-y-distribucin-m6)):
 
-1. Crear la rama `fase/pc-f-e-5-primera-carga` desde `develop`.
-2. La primera carga del **catálogo precons** al Neon del territorio: las
-   tablas del catálogo NO existen en las migraciones del pin (hallazgo de
-   E.3 — el canal del motor ya reporta «sin-base» esperándolas). El
-   diseño §11 la define como «una corrida del motor en modo todo desde el
-   epoch con verificación de conteos y SHA-256 (el patrón del respaldo
-   D.3 aplicado al origen)». La fuente del catálogo: los datos del
-   territorio (si el orquestador aprueba la carga de producción) o la
-   carga inicial del operador.
-3. **DECISIÓN DEL ORQUESTADOR PENDIENTE**: la primera carga de datos de
-   producción (D.2 dejó el arranque vacío; E.5 es donde se decide si los
-   datos reales llegan por sync o el territorio arranca limpio). Pedir la
-   decisión al orquestador ANTES de construir.
+1. Crear la rama `fase/pc-f-f-1-instaladores` desde `develop`.
+2. Instaladores **NSIS en español** + **MSI** para la cáscara Tauri 2, el
+   bootstraper de **WebView2**, y la **medición de peso del paquete** (el
+   PG embebido pesa; el recorte fino de `share/` — pendiente de la tabla
+   de abajo — es de esta cocina). La CI de Windows ya compila la cáscara
+   (`rust-windows`); el release automático con etiquetas es F.4.
+3. Criterio: **instalación limpia en un Windows 10 y un 11 vírgenes** —
+   los instaladores se prueban en los runners de GitHub (la app completa
+   exige WebView2 y PG embebido: el flujo de instalación queda documentado
+   con evidencia de los jobs).
 4. Cerrar: PR a `develop`, bitácora de sesión, `ESTADO-ACTUAL` apuntando
-   al cierre de la fase (M5) y entrada en el `CHANGELOG`.
+   a F.2 (auto-actualización) y entrada en el `CHANGELOG`.
 
-**Nota de entorno:** todo corre contra clústeres efímeros locales; la
-credencial Neon (si se quiere probar el disparador contra el territorio
-real) se pide al orquestador por sesión — directriz 2.
+**Nota de entorno:** el empaquetado NSIS/MSI lo corren los jobs de
+Windows de la CI (aquí no hay Wine ni instaladores); el trabajo local de
+F.1 es la configuración de Tauri (`tauri.conf.json`, recursos del
+artefacto y del PG embebido) y los flujos. La credencial Neon del
+territorio nuevo se pidió/entregó por el chat de la sesión 20 (directriz
+2); la corrida real de F.1 no la necesita.
 
-## Pendientes del orquestador (no bloquean PC-F-E.3)
+## Pendientes del orquestador (no bloquean PC-F-F.1)
 
 | Pendiente | Sección donde se decide | Estado |
 |---|---|---|
-| **⚠️ ROTAR la credencial de Neon del territorio** (la contraseña real quedó como vector de prueba en los commits de E.3, ya en `develop` de GitHub; el árbol quedó limpio en E.4 con vector sintético, pero el HISTORIAL la conserva hasta la rotación — y los PRs cerrados muestran el diff) | PC-F-E.3/E.4 | **URGENTE** (sesión 19): regenerar la contraseña en la consola de Neon y compartir la nueva por canal privado — directriz 2 |
+| **⚠️ BORRAR el proyecto Neon VIEJO del territorio** (la contraseña real quedó como vector de prueba en los commits de E.3, ya en `develop` de GitHub y en los PRs cerrados) — el proyecto fue RECREADO en la sesión 20 (id `dawn-truth-34797663`, credencial nueva entregada por el chat); la fuga solo muere cuando el VIEJO se borra desde la consola de la cuenta donde vive | PC-F-E.5 | **URGENTE** (sesión 20): borrar `isla-juventud-db` viejo desde la consola de Neon de la cuenta original |
 | Cableado del clúster embebido con el arranque de la app (quién llama a `pg-embebido.mjs --arrancar` y cómo persiste el puerto por territorio) | PC-F-D.1 / PC-F-F.1 | Abierto (puerta y clúster ya existen; con D.1 la URL del perfil puede nombrar una base inexistente y el arranque la crea — el cableado no exige cambios de código) |
 | Carpeta de respaldos única vs una por territorio (hoy: única, archivos con el nombre del suyo — cambio de una línea si se prefiere) | PC-F-D.3 | Abierto (no bloquea) |
 | Recorte fino de `share/` del PG embebido (~25 MiB de locales) con la medición en frío ya publicada | PC-F-F.1 | Abierto |
 | Firma de código del instalador | PC-F-F.3 | Abierto |
 | Confirmar la cuenta titular del repo (`Reidel-GodOfWar`) como dueña definitiva | PC-F-A.3 | Abierto |
-| Infra Neon del territorio `isla-juventud-db` | PC-F-E.2 | **RESUELTO** (sesión 17): la base del territorio quedó en el linaje del pin con el esquema sync y la identidad (bootstrap corrido contra la nube real, idempotente; la credencial vive solo en el canal privado) |
+| Infra Neon del territorio `isla-juventud-db` | PC-F-E.2 | **RESUELTO Y RECREADO** (sesiones 17 y 20): la base del territorio quedó en el linaje del pin con el esquema sync, la identidad y DESDE E.5 el catálogo v39 completo (bootstrap + primera carga + corrida real en verde; la credencial vive solo en el canal privado) |
 | Conectar el endpoint del proyecto Neon en la app por la UI de perfiles — la credencial la introduce el usuario; jamás al repo | PC-F-C.3 / PC-F-E.2 | Resuelto en su mitad local (C.3) |
 
 ## Decisiones del orquestador ya tomadas
 
 | Decisión | Sección | Resolución |
 |---|---|---|
-| Motor del sync local↔Neon: ¿worker Node con `@suite/sync` literal o Rust en la orquestación con los contratos espejados? | PC-F-E.1 | **RUST EN LA ORQUESTACIÓN, CONTRATOS DE `@suite/sync` ESPEJADOS** (sesión 16, 2026-12-30) — los adaptadores del paquete son navegador-shaped (Dexie/fetch): para un sync servidor-a-servidor habría que escribirlos nuevos igual; el motor Rust ya tiene el cliente PG con COPY (D.3) y el arnés de pruebas. ADR-0005 |
-| Semántica de sync del módulo gestión (la pieza «por definir» del plan) | PC-F-E.1 | **DIFERENCIAL CAPTURADO POR TRIGGER + LWW POR (MARCA, EQUIPO) + TOMBSTONES** (sesión 16, 2026-12-30) — esquema `sync` como pegamento en la base local (jamás en el pin); el perdedor de un conflicto se archiva, jamás se descarta en silencio |
-| Subida opcional de adjuntos a Cloudinary (la mitad diferida de D.4) | PC-F-E.1 | **RÉPLICA EN SEGUNDO PLANO CON REESCRITURA DE URL** (sesión 16, 2026-12-30) — la escritura no cambia (siempre local); con red y solo si el perfil lo pide, el motor sube el binario y reescribe la URL en ambos lados, idempotente por `public_id`; credenciales en la config local |
+| Motor del sync local↔Neon: ¿worker Node con `@suite/sync` literal o Rust en la orquestación con los contratos espejados? | PC-F-E.1 | **RUST EN LA ORQUESTACIÓN, CONTRATOS DE `@suite/sync` ESPEJADOS** (sesión 16, 2026-12-30) — ADR-0005 |
+| Semántica de sync del módulo gestión (la pieza «por definir» del plan) | PC-F-E.1 | **DIFERENCIAL CAPTURADO POR TRIGGER + LWW POR (MARCA, EQUIPO) + TOMBSTONES** (sesión 16, 2026-12-30) — el perdedor SIEMPRE archivado |
+| Subida opcional de adjuntos a Cloudinary (la mitad diferida de D.4) | PC-F-E.1 | **RÉPLICA EN SEGUNDO PLANO CON REESCRITURA DE URL** (sesión 16, 2026-12-30) — idempotente por `public_id`; credenciales en la config local |
 | Semilla inicial: arranque vacío vs carga desde producción | PC-F-D.2 | **ARRANQUE VACÍO** (sesión 13, 2026-12-30) — los datos reales quedan para PC-F-E.5 si el orquestador los aprueba |
+| Primera carga de datos de producción en el territorio (la decisión que D.2 dejó para E.5) | PC-F-E.5 | **ARRANQUE LIMPIO** (sesión 20, 2027-01-02) — el territorio entra datos desde cero; la base de producción (Vercel) no se toca; los datos reales pueden llegar después por adenda si hiciera falta |
+| Fuente del catálogo precons de la primera carga | PC-F-E.5 | **LA SEMILLA EMPAQUETADA DEL PIN** (sesión 20, 2027-01-02) — `precons.json` v39 del PRECONS III, ya en el vendor; el historial de versiones no viaja (el epoch lo hace innecesario) |
+| El proyecto Neon del territorio no aparecía en la cuenta del token entregado | PC-F-E.5 | **PROYECTO NUEVO CREADO CON EL TOKEN** (sesión 20, 2027-01-02) — `isla-juventud-db` (id `dawn-truth-34797663`) en la org «Reidel Alcantara»; el VIEJO se borra desde su consola (cierra la fuga de E.3) |
 
 ## Recordatorios de método (AGENTS.md)
 
