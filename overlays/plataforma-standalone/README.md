@@ -32,7 +32,8 @@ Todo lo demás del archivo queda intacto, incluidas las constantes
 idénticas en local — es la parte del ADR-0002 de «runtime local fiel».
 
 2. **`.npmrc` de la raíz del vendor (PC-F-F.1)**: añade
-   `shell-emulator=true`. El build del original usa la sintaxis POSIX de
+   `enable-shell-emulator=true` (pnpm renombró el ajuste en su v8 — el
+   nombre viejo `shell-emulator` se ignora en silencio). El build del original usa la sintaxis POSIX de
    variables en línea (`PRISMA_SCHEMA_FILE=… prisma generate`), que cmd.exe
    no entiende — el original jamás construyó en Windows (Vercel es Linux) y
    el empaquetado del producto (PC-F-F.1) construye en runners Windows. El

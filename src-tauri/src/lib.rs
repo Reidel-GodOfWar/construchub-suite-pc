@@ -598,7 +598,7 @@ fn lanzar_con_perfil_activo(manejador: &AppHandle) {
             eprintln!("✗ clúster embebido: {fallo}");
             let diagnostico =
                 diagnostico_de_fallo(&Fallo::Configuracion(fallo), territorio.as_deref());
-            registrar_diagnostico(&manejador, diagnostico);
+            registrar_diagnostico(manejador, diagnostico);
             return;
         }
     };

@@ -9,7 +9,7 @@
 //   1. `output: "standalone"` como primera propiedad del `nextConfig` de
 //      apps/plataforma/next.config.ts (ADR-0002: la salida standalone del
 //      runtime local fiel).
-//   2. `shell-emulator=true` en el .npmrc de la raíz del vendor (PC-F-F.1):
+//   2. `enable-shell-emulator=true` en el .npmrc de la raíz del vendor (PC-F-F.1):
 //      el build del original usa la sintaxis POSIX de variables en línea
 //      (`PRISMA_SCHEMA_FILE=… prisma generate`), que cmd.exe no entiende —
 //      el original jamás construyó en Windows (Vercel es Linux). El
@@ -71,10 +71,8 @@ const original = readFileSync(ARCHIVO, 'utf8')
 // IDEMPOTENCIA de la pieza: si la línea ya está, no se toca (build
 // reentrante — pero la pieza 2 se evalúa igual: cada archivo manda sobre
 // el suyo).
-let saltoPieza1 = false
 if (original.includes('output: "standalone"')) {
   console.log('  · plataforma-standalone: la salida standalone ya estaba presente')
-  saltoPieza1 = true
 } else {
   // El ancla es la forma exacta que el archivo trae en el pin 995a8e45…: si
   // el pin se movió y la forma cambió, este overlay se detiene con error en
@@ -106,19 +104,22 @@ if (original.includes('output: "standalone"')) {
 /** El .npmrc de la raíz del vendor (rastreado del pin — la reversión lo
  *  devuelve). La línea nueva va al FINAL, comentada con su origen. */
 const NPMRC = join(VENDOR, '.npmrc')
+// OJO con el nombre del ajuste: pnpm lo renombró en la v8 (shell-emulator
+// → enable-shell-emulator) y las claves desconocidas se IGNORAN en
+// silencio — el nombre moderno es el que corre con el pnpm 12 del pin.
 const LINEA_SHELL =
-  'shell-emulator=true # overlay «plataforma-standalone» (construchub-suite-pc, PC-F-F.1: sintaxis POSIX de los scripts del pin en Windows)'
+  'enable-shell-emulator=true # overlay «plataforma-standalone» (construchub-suite-pc, PC-F-F.1: sintaxis POSIX de los scripts del pin en Windows)'
 const npmrc = readFileSync(NPMRC, 'utf8')
-if (npmrc.includes('shell-emulator')) {
+if (npmrc.includes('enable-shell-emulator=true')) {
   console.log('  · plataforma-standalone: el emulador de shell ya estaba en .npmrc')
 } else {
   const aplicado = npmrc.endsWith('\n') ? `${npmrc}${LINEA_SHELL}\n` : `${npmrc}\n${LINEA_SHELL}\n`
   writeFileSync(NPMRC, aplicado)
   const resultado = readFileSync(NPMRC, 'utf8')
-  if (!resultado.includes('shell-emulator=true') || !resultado.includes('engine-strict=true')) {
+  if (!resultado.includes('enable-shell-emulator=true') || !resultado.includes('engine-strict=true')) {
     console.error('  ✗ plataforma-standalone: la verificación post-aplicación del .npmrc falló')
     process.exit(1)
   }
-  console.log('  · plataforma-standalone: aplicado (shell-emulator=true — los scripts POSIX del pin corren en Windows)')
+  console.log('  · plataforma-standalone: aplicado (enable-shell-emulator=true — los scripts POSIX del pin corren en Windows)')
 }
 
