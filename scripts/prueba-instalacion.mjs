@@ -39,7 +39,7 @@
 // =============================================================================
 import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 
 // ---------- constantes --------------------------------------------------------
 
@@ -112,6 +112,9 @@ function volcarProcesos() {
     /msiexec/i,
     /uninstall/i,
     /nsis/i,
+    // El exe de la app lleva el nombre de Cargo (construchub-suite-pc.exe)
+    // y la carpeta el del producto — ambos patrones, por si acaso.
+    /construchub/i,
     new RegExp(PRODUCTO.replaceAll(' ', '\\s+'), 'i'),
     /node\.exe/i,
     /postgres\.exe/i,
@@ -203,13 +206,25 @@ function pidsDe(imagen, excluir = []) {
 }
 
 /** Busca el exe instalado por el instalador (NSIS por usuario, MSI por
- *  máquina — se mira en ambos sitios, el que esté). */
+ *  máquina — se mira en ambos sitios, el que esté). POR LA FORMA: el exe de
+ *  la app es el ÚNICO .exe en la RAÍZ del directorio de instalación aparte
+ *  del «uninstall.exe» — SU NOMBRE NO ES EL DEL PRODUCTO: el instalador de
+ *  Tauri copia el binario con su nombre de CARGO (MAINBINARYNAME, el nombre
+ *  del paquete de src-tauri/Cargo.toml: «construchub-suite-pc.exe»; el
+ *  productName solo nombra la CARPETA y los atajos). La primera versión de
+ *  este script buscaba «ConstrucHub Suite PC.exe»: 600 s esperando un
+ *  nombre que no existe con el paquete COMPLETO ya tendido — la lección del
+ *  canario 53346531172 (instalador en código 0 a los 27 s). */
 function hallarExeInstalado() {
-  const candidatos = [
-    join(process.env.LOCALAPPDATA || '', PRODUCTO, `${PRODUCTO}.exe`),
-    join(process.env['ProgramFiles'] || '', PRODUCTO, `${PRODUCTO}.exe`),
-  ]
-  return candidatos.find((ruta) => existsSync(ruta)) ?? null
+  for (const base of ['LOCALAPPDATA', 'ProgramFiles']) {
+    const raiz = join(process.env[base] || '', PRODUCTO)
+    if (!existsSync(raiz)) continue
+    const exe = readdirSync(raiz).find(
+      (n) => n.toLowerCase().endsWith('.exe') && n.toLowerCase() !== 'uninstall.exe',
+    )
+    if (exe) return join(raiz, exe)
+  }
+  return null
 }
 
 // ---------- 1. los instaladores y su peso ---------------------------------------
@@ -385,19 +400,23 @@ function primerArranque({ exeApp }) {
     process.exit(1)
   }
   console.log(`  ✓ la URL del clúster quedó persistida en perfiles.json (${urlPersistida})`)
-  return { proceso }
+  return { proceso, exeApp }
 }
 
 // ---------- 4. la salida limpia ----------------------------------------------------
 
-function salidaLimpia({ proceso }) {
+function salidaLimpia({ proceso, exeApp }) {
   console.log('— SALIDA LIMPIA: cerrar la app tumba el runtime Y el clúster —')
+  // La IMAGEN del proceso es el nombre REAL del exe (el de Cargo — ver
+  // hallarExeInstalado): taskkill y el sondeo usan ese nombre, no el del
+  // producto.
+  const imagen = basename(exeApp)
   // taskkill SIN /F envía WM_CLOSE — el cierre de ventana de siempre: corre
   // el RunEvent::Exit de la cáscara (detener runtime, parar clúster).
   ejecutar('cerrar la app (WM_CLOSE, como cerrar la ventana)', 'taskkill', [
-    '/IM', `${PRODUCTO}.exe`,
+    '/IM', imagen,
   ])
-  esperar('la salida de la app', () => !procesoVivo(`${PRODUCTO}.exe`), 60)
+  esperar('la salida de la app', () => !procesoVivo(imagen), 60)
   // La disciplina de C.2/F.1: sin huérfanos — ni postgres ni node del
   // paquete. El node.exe se mira EXCLUYENDO esta prueba (pidsDe): sin la
   // exclusión, el propio script del runner sería un «huérfano» eterno.

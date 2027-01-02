@@ -64,7 +64,12 @@ refleja en la vista «Novedades» de la app (directriz 5 de AGENTS.md).
     `postgres.exe` ni `node.exe`, el segundo arranque (el «no re-aplica
     nada» de D.1 sobre el paquete), la desinstalación (`uninstall.exe`,
     el nombre real del desinstalador de la plantilla NSIS de Tauri) y el
-    MSI silencioso con su desinstalación limpia. **Diagnóstico de
+    MSI silencioso con su desinstalación limpia. El exe de la app se
+    descubre POR LA FORMA (el único .exe en la raíz de la instalación
+    aparte del desinstalador): el instalador de Tauri lo copia con su
+    nombre de CARGO, no con el productName — la lección del canario
+    (27 s de instalación, 11 911 archivos, 413,1 MiB reales en disco).
+    **Diagnóstico de
     instalador**: código de salida del NSIS (Abort silencioso = falla
     YA, con volcado de procesos), informe de progreso del directorio cada
     20 s y volcado de `tasklist` al vencer cualquier tope — un paso vencido
