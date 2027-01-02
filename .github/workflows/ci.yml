@@ -504,3 +504,61 @@ jobs:
           node-version: 26
       - name: Prueba de aceptación del PG embebido (criterio PC-F-B.3)
         run: node scripts/pg-embebido.mjs --prueba
+
+  # PC-F-F.1 (criterio de aceptación): «instalación limpia en un Windows 10
+  # y un 11 vírgenes» — los runners vírgenes de las DOS generaciones del
+  # núcleo (windows-2022: familia 10 · windows-2025: familia 11 24H2) hacen
+  # de la máquina del usuario. El job: materializa el vendor del pin y
+  # construye el artefacto standalone (la MISMA vía del job build), tiende
+  # el PAQUETE (scripts/empaquetar.mjs: pin + sidecar + artefacto + KIT de
+  # migraciones del prisma del pin + PG embebido RECORTADO + Node pineado),
+  # produce los instaladores con `tauri build` (NSIS en español por usuario
+  # + MSI) y corre la PRUEBA DE INSTALACIÓN: instalación silenciosa, PRIMER
+  # ARRANQUE REAL de la cadena completa contra el paquete (clúster → kit →
+  # semilla → sidecar → WebView), salida limpia SIN huérfanos, segundo
+  # arranque (el «no re-aplica nada» de D.1 sobre el clúster migrado),
+  # desinstalación y la MEDICIÓN DE PESO de instaladores y paquete — las
+  # cifras que la bitácora publica. Los instaladores quedan como artefactos
+  # del flujo (7 días) hasta que PC-F-F.4 los publique en Releases.
+  empaquetado:
+    name: empaquetado (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    steps:
+      - name: Clonar el repositorio
+        uses: actions/checkout@v7
+      - name: Preparar Node 26 (motor de los scripts de pegamento)
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - name: Cachear el almacén pnpm del pin
+        uses: actions/cache@v4
+        with:
+          path: ~\AppData\Local\pnpm\store
+          key: pnpm-pin-win-${{ hashFiles('suite.pin.json') }}
+      - name: Materializar el vendor del pin (clon de solo-lectura del original)
+        run: node scripts/vendor.mjs
+      - name: Build standalone (vendor → overlays → install → build → artefacto)
+        run: node scripts/build.mjs
+      - name: Tender el paquete (pin + sidecar + artefacto + kit + PG recortado + Node)
+        run: node scripts/empaquetar.mjs
+      - name: Instalar el CLI de Tauri 2 (el que produce NSIS y MSI)
+        run: npm install -g @tauri-apps/cli@2
+      - name: "Producir los instaladores (tauri build: NSIS español + MSI)"
+        run: tauri build
+        working-directory: src-tauri
+      - name: Prueba de instalación — instalación limpia con arranque real (criterio PC-F-F.1)
+        run: node scripts/prueba-instalacion.mjs
+      - name: Guardar los instaladores como artefactos del flujo
+        uses: actions/upload-artifact@v4
+        with:
+          name: instaladores-${{ matrix.os }}
+          path: |
+            src-tauri/target/release/bundle/nsis/*.exe
+            src-tauri/target/release/bundle/msi/*.msi
+          retention-days: 7
+          if-no-files-found: error

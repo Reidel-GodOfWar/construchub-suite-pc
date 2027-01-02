@@ -118,7 +118,13 @@ struct EstadoArranque {
     /// arranque cuando el territorio trae extremo remoto y lo tumba la
     /// conmutación (el Drop activa la cancelación cooperativa — el hilo
     /// muere solo en su próximo tramo de sueño, sin esperar nadie).
+    /// El CLÚSTER EMBEBIDO que esta sesión dejó arriba (PC-F-F.1): (raíz
+    /// del paquete, carpeta de datos). Al salir, la app lo baja con la
+    /// misma puerta del gobierno (pg-embebido --parar) — la disciplina de
+    /// C.2 («sin huérfanos tras el cierre») aplicada al clúster del
+    /// producto. None = esta sesión no lo aseguró (desarrollo sin paquete).
     disparador: Mutex<Option<construchub_orquestacion::sync::DisparadorSync>>,
+    cluster: Mutex<Option<(PathBuf, PathBuf)>>,
 }
 
 // ---------- resolución de la configuración -------------------------------------
@@ -135,7 +141,7 @@ struct EstadoArranque {
 /// (PC-F-F) los recursos viajarán junto al binario y esta función
 /// encontrará las marcas igual; hasta entonces, la app de desarrollo corre
 /// desde el repo.
-fn resolver_raiz() -> Option<PathBuf> {
+pub(crate) fn resolver_raiz() -> Option<PathBuf> {
     if let Ok(raiz) = std::env::var("CONSTRUHUB_RAIZ") {
         let raiz = PathBuf::from(raiz);
         return raiz_es_de_repo(&raiz).then_some(raiz);
@@ -158,10 +164,178 @@ fn resolver_raiz() -> Option<PathBuf> {
     None
 }
 
-/// ¿La carpeta tiene la forma del repo (pin + sidecar del contrato)?
+/// ¿La carpeta tiene la forma del repo (pin + sidecar del contrato)? En el
+/// PAQUETE instalado (PC-F-F.1) la misma forma la tiende el instalador junto
+/// al exe (suite.pin.json + sidecar/ + dist/ + migraciones/ + pg/ + runtime/)
+/// — así `resolver_raiz` no distingue desarrollo de producto.
 fn raiz_es_de_repo(carpeta: &Path) -> bool {
     carpeta.join("suite.pin.json").is_file()
         && carpeta.join("sidecar").join("sidecar.mjs").is_file()
+}
+
+// ---------- el clúster embebido del paquete (PC-F-F.1) ---------------------------
+
+/** Asegura el CLÚSTER EMBEBIDO del paquete antes de un arranque local.
+ *
+ * QUÉ: cuando el paquete instala su propio PostgreSQL (`<raiz>/pg`, los
+ * binarios pineados de scripts/pg.pin.json materializados por el staging) y
+ * la URL del perfil apunta a 127.0.0.1/localhost, corre el gobierno del
+ * clúster (`scripts/pg-embebido.mjs --arrancar`: initdb la primera vez, el
+ * RESIDENTE de una sesión anterior si sigue vivo — idempotente), lee la
+ * URL que imprime y REFRESCA la URL del perfil con el host:puerto real de
+ * esta sesión, conservando el NOMBRE DE LA BASE del perfil (la pieza que
+ * identifica al territorio — ADR-0003).
+ *
+ * Devuelve (URL real, aseguró): `aseguró` = true cuando el paquete trae
+ * clúster y la URL es local (la sesión que llama decide qué hacer: el
+ * arranque normal marca el estado para bajarlo al salir; el alta del
+ * asistente usa la URL devuelta tal cual).
+ *
+ * POR QUÉ por el guion de pg-embebido y no en Rust directo: el gobierno del
+ * clúster ya existe y está PROBADO (B.3: initdb/pg_ctl/registros.log, la
+ * trampa del demonio resuelta) — duplicarlo en Rust sería bifurcar el
+ * pegamento. El guion corre con el Node del paquete (`programa_node` del
+ * motor): la máquina del usuario no necesita Node instalado.
+ *
+ * POR QUÉ el puerto se REFRESCA cada vez y no se persiste una vez: un
+ * puerto que fue libre ayer puede estar tomado hoy; el clúster elige el suyo
+ * en cada arranque y la URL del perfil se re-escribe — jamás hay una URL
+ * vieja apuntando a un puerto ajeno (la alternativa «puerto fijo elegido en
+ * el alta» falla el día que otro proceso lo toma, y falla EN el usuario). */
+pub(crate) fn asegurar_cluster_embebido(
+    dir_config: &Path,
+    pg_url: &str,
+) -> Result<(String, bool), String> {
+    // ¿URL local? Sin motor de URLs en la cáscara: la forma de las URLs del
+    // perfil la conoce el motor (analizar_dsn re-valida en el arranque);
+    // aquí basta el heurístico de la autoridad — usuario@127.0.0.1:puerto.
+    let local = pg_url.contains("@127.0.0.1:") || pg_url.contains("@localhost:");
+    if !local {
+        return Ok((pg_url.to_string(), false));
+    }
+    // ¿El paquete trae clúster? Sin <raiz>/pg es desarrollo: nada que
+    // asegurar (la URL del perfil pasa intacta — el clúster de desarrollo
+    // lo levanta quien lo levantó siempre).
+    let Some(raiz) = resolver_raiz() else {
+        return Ok((pg_url.to_string(), false));
+    };
+    let binarios = raiz.join("pg");
+    if !binarios.join("bin").is_dir() {
+        return Ok((pg_url.to_string(), false));
+    }
+
+    // El gobierno del clúster: --arrancar es idempotente (initdb si falta,
+    // residente si vive) y su URL por stdout es la puerta que B.3 dejó.
+    let guion = raiz.join("scripts").join("pg-embebido.mjs");
+    if !guion.is_file() {
+        return Err(format!(
+            "el paquete trae el clúster ({}) pero no su gobierno ({}) — instalación a medias, reinstalar",
+            binarios.display(),
+            guion.display()
+        ));
+    }
+    let datos = dir_config.join("pg-datos");
+    let salida = std::process::Command::new(construchub_orquestacion::programa_node(&raiz))
+        .arg(&guion)
+        .args(["--arrancar", "--binarios"])
+        .arg(&binarios)
+        .arg("--datos")
+        .arg(&datos)
+        .output()
+        .map_err(|fallo| format!("no se pudo lanzar el gobierno del clúster ({fallo})"))?;
+    if !salida.status.success() {
+        let texto = format!(
+            "{}{}",
+            String::from_utf8_lossy(&salida.stdout),
+            String::from_utf8_lossy(&salida.stderr)
+        );
+        let lineas: Vec<&str> = texto.lines().collect();
+        let desde = lineas.len().saturating_sub(12);
+        return Err(format!(
+            "el clúster embebido no arrancó:\n{}",
+            lineas[desde..].join("\n")
+        ));
+    }
+    // La URL viva del clúster: la línea «postgresql://…» de la salida (la
+    // MISMA puerta que B.3 documentó para el motor).
+    let texto = String::from_utf8_lossy(&salida.stdout);
+    let Some(linea_url) = texto
+        .lines()
+        .rev()
+        .find(|linea| linea.contains("postgresql://"))
+    else {
+        return Err(
+            "el gobierno del clúster no reportó su URL (falta la línea postgresql://) — revisar \
+             la instalación"
+                .into(),
+        );
+    };
+    let cluster_url = linea_url
+        .split("postgresql://")
+        .nth(1)
+        .unwrap_or_default()
+        .trim();
+    let Some((host_puerto, _base)) = cluster_url.split_once('/').map(|(a, b)| (a, b)) else {
+        return Err("la URL del clúster no tiene la forma esperada".into());
+    };
+    let url_real = sustituir_autoridad(pg_url, host_puerto);
+    eprintln!(
+        "· clúster embebido: asegurado — URL del territorio refrescada con el puerto de esta \
+         sesión",
+    );
+    Ok((url_real, true))
+}
+
+/** Sustituye la AUTORIDAD (usuario@host:puerto) de una URL postgresql,
+ *  conservando esquema, base y query — la pieza que `asegurar_cluster…`
+ *  usa para poner el host:puerto vivo del clúster en la URL del perfil. */
+fn sustituir_autoridad(url: &str, host_puerto_nuevo: &str) -> String {
+    let Some(pos_autoridad) = url.find("://").map(|pos| pos + "://".len()) else {
+        return url.to_string();
+    };
+    let resto = &url[pos_autoridad..];
+    let hasta_base = resto.find('/').unwrap_or(resto.len());
+    let autoridad = &resto[..hasta_base];
+    let usuario = autoridad.split('@').next().unwrap_or_default();
+    let nueva = if autoridad.contains('@') {
+        format!("{usuario}@{host_puerto_nuevo}")
+    } else {
+        host_puerto_nuevo.to_string()
+    };
+    format!("{}//{nueva}{}", &url[..pos_autoridad], &resto[hasta_base..])
+}
+
+/** Baja el clúster embebido que esta sesión dejó arriba (PC-F-F.1): la
+ *  MISMA puerta del gobierno en modo parada (`pg_ctl stop -m fast`, con su
+ *  checkpoint limpio — B.3). Best-effort al cierre: un fallo se registra y
+ *  la salida continúa (el residente de un cierre sucio lo reutiliza el
+ *  próximo arranque — la idempotencia de --arrancar lo tolera). */
+fn detener_cluster_embebido(raiz: &Path, datos: &Path) {
+    let guion = raiz.join("scripts").join("pg-embebido.mjs");
+    let binarios = raiz.join("pg");
+    if !guion.is_file() {
+        return;
+    }
+    let salida = std::process::Command::new(construchub_orquestacion::programa_node(raiz))
+        .arg(&guion)
+        .args(["--parar", "--binarios"])
+        .arg(&binarios)
+        .arg("--datos")
+        .arg(datos)
+        .output();
+    match salida {
+        Ok(salida) if salida.status.success() => {
+            eprintln!("· cáscara: clúster embebido detenido al cerrar (pg_ctl stop -m fast)")
+        }
+        Ok(salida) => eprintln!(
+            "· cáscara: el clúster embebido no se pudo detener al cerrar (código {}) — el \
+             próximo arranque reutiliza el residente",
+            salida.status.code().unwrap_or(-1)
+        ),
+        Err(fallo) => {
+            eprintln!("· cáscara: no se pudo lanzar la parada del clúster ({fallo})")
+        }
+    }
 }
 
 // ---------- diagnóstico: guardar y navegar a SU página (PC-F-C.4) ----------------
@@ -392,6 +566,42 @@ fn lanzar_con_perfil_activo(manejador: &AppHandle) {
     let territorio = construchub_orquestacion::perfiles::cargar(&dir_config)
         .ok()
         .and_then(|registro| registro.perfil_activo().map(|perfil| perfil.nombre.clone()));
+
+    // PC-F-F.1 — EL CABLEADO DEL CLÚSTER EMBEBIDO: si el paquete instala su
+    // propio PostgreSQL (<raiz>/pg del instalador) y la URL del perfil
+    // apunta a la máquina local, el clúster del escritorio se ASEGURA antes
+    // del arranque (initdb la primera vez; el residente de una sesión
+    // anterior, si vive) y la URL del perfil se REFRESCA con el puerto real
+    // de esta sesión — la URL en perfiles.json ES la persistencia del
+    // puerto (cada arranque la re-escribe; el nombre de la base es lo que
+    // aporta el perfil, el puerto lo decide el clúster). En desarrollo (sin
+    // paquete) nada cambia: la URL del perfil pasa tal cual.
+    let pg_url = match asegurar_cluster_embebido(&dir_config, &pg_url) {
+        Ok((url_real, aseguro)) => {
+            if aseguro {
+                if let Some(raiz) = resolver_raiz() {
+                    let estado = manejador.state::<EstadoArranque>();
+                    *estado
+                        .cluster
+                        .lock()
+                        .unwrap_or_else(|envenenado| envenenado.into_inner()) =
+                        Some((raiz, dir_config.join("pg-datos")));
+                }
+            }
+            url_real
+        }
+        Err(fallo) => {
+            // El fallo del clúster es un fallo de ARRANQUE más: diagnóstico
+            // íntegro al registro y SU página (fallo-arranque) — el usuario
+            // ve la causa real (pg_ctl, permisos, disco), no una ventana
+            // muda.
+            eprintln!("✗ clúster embebido: {fallo}");
+            let diagnostico =
+                diagnostico_de_fallo(&Fallo::Configuracion(fallo), territorio.as_deref());
+            registrar_diagnostico(&manejador, diagnostico);
+            return;
+        }
+    };
 
     // Armar la cancelación y el hilo nuevos (re-armables: los anteriores se
     // tumbaron en `conmutar`).
@@ -738,6 +948,7 @@ pub fn run() {
                 diagnostico: Mutex::new(None),
                 llave_sync: std::sync::Arc::new(std::sync::Mutex::new(())),
                 disparador: Mutex::new(None),
+                cluster: Mutex::new(None),
             });
 
             let Some(ventana) = app.get_webview_window("principal") else {
@@ -896,6 +1107,21 @@ pub fn run() {
                     .unwrap_or_else(|| "sin reportar".to_string()),
                 cierre.forma
             );
+        }
+        // 4. El clúster embebido (PC-F-F.1): la sesión que lo aseguró lo baja
+        //    — DESPUÉS del runtime (primero muere quien usa la base), con la
+        //    parada limpia del gobierno (checkpoint fast). La disciplina de
+        //    C.2 («sin huérfanos tras el cierre») aplicada al clúster del
+        //    producto: cerrar la app no deja un postgres.exe residente.
+        let cluster = {
+            let mut guardia = estado
+                .cluster
+                .lock()
+                .unwrap_or_else(|envenenado| envenenado.into_inner());
+            guardia.take()
+        };
+        if let Some((raiz, datos)) = cluster {
+            detener_cluster_embebido(&raiz, &datos);
         }
     });
 }

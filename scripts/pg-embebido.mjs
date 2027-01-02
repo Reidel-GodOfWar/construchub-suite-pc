@@ -238,11 +238,17 @@ function leerMarca(dir) {
 }
 
 /** Descarga el jar pineado a un temporal con verificación de tamaño y SHA-256.
- *  Maven Central es público: sin credencial alguna (directriz 2). */
+ *  Maven Central es público: sin credencial alguna (directriz 2).
+ *
+ *  PC-F-F.1: la variable CONSTRUHUB_PG_JAR_URL permite servir el MISMO jar
+ *  desde un espejo (p. ej. el de Aliyun, cuando repo1 limita por IP — la
+ *  trampa conocida del entorno del agente). La verificación NO cede: el
+ *  contenido tiene que ser el del pin byte a byte, venga de donde venga. */
 async function descargarPin() {
+  const url = process.env.CONSTRUHUB_PG_JAR_URL || PIN.url
   const temporal = join(tmpdir(), `pg-embebido-${process.pid}-${Date.now()}.jar`)
   console.log(`— descargando el artefacto pineado (${PIN.version}, ${PIN.tamano_bytes.toLocaleString('es')} bytes) —`)
-  const respuesta = await fetch(PIN.url, { signal: AbortSignal.timeout(180_000) })
+  const respuesta = await fetch(url, { signal: AbortSignal.timeout(180_000) })
   if (!respuesta.ok) fallar(`la descarga falló: HTTP ${respuesta.status}`)
   const bytes = Buffer.from(await respuesta.arrayBuffer())
   writeFileSync(temporal, bytes)
@@ -472,11 +478,35 @@ async function modoArrancar() {
     const milis = inicializar(ejecutables, datos)
     console.log(`· initdb en frío: ${mili(milis)}`)
   }
+  // PC-F-F.1 — idempotencia del RESIDENTE: el clúster de un arranque
+  // anterior puede seguir vivo (postgres.exe no muere con la app). El
+  // postmaster.pid trae su puerto en la cuarta línea; si ese puerto acepta
+  // TCP, EL clúster vive y se reporta tal cual — levantar otro encima
+  // reventaría con «another server might be running» y la app no arranca.
+  const residente = puertoDePostmaster(datos)
+  if (residente !== null && (await aceptaTcp(residente))) {
+    console.log(`— clúster ya corriendo (residente de un arranque anterior, puerto ${residente}) —`)
+    console.log(`· URL de la puerta del motor: postgresql://${USUARIO}@127.0.0.1:${residente}/postgres`)
+    return
+  }
   const { puerto, milis } = await levantar(ejecutables, datos)
   const veredicto = await acepta(ejecutables, puerto)
   if (!veredicto.tcp) fallar(`el clúster no acepta conexiones en 127.0.0.1:${puerto} — ver ${join(datos, 'registros.log')}`)
   console.log(`— clúster arriba en ${mili(milis)} (sin servicios, sin permisos elevados) —`)
   console.log(`· URL de la puerta del motor: postgresql://${USUARIO}@127.0.0.1:${puerto}/postgres`)
+}
+
+/** El puerto que el postmaster vivo anotó en su pid (la 4ª línea del
+ *  postmaster.pid), o null si no hay archivo legible — un pid de un clúster
+ *  muerto no es error: aceptaTcp decidirá si vive de verdad. */
+function puertoDePostmaster(datos) {
+  try {
+    const lineas = readFileSync(join(datos, 'postmaster.pid'), 'utf8').split('\n')
+    const puerto = Number.parseInt(lineas[3], 10)
+    return Number.isInteger(puerto) && puerto > 0 ? puerto : null
+  } catch {
+    return null
+  }
 }
 
 /** Modo parada: pg_ctl stop limpio; si no hay servidor corriendo, se dice y

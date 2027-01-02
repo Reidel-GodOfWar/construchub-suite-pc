@@ -155,10 +155,12 @@ async function conmutar(perfil, botonActivar) {
 async function crearYActivar(evento) {
   evento.preventDefault();
   const nombre = forma.nombre.value.trim();
+  // PC-F-F.1: la URL vacía usa la base embebida del paquete (la cáscara
+  // compone la URL del territorio desde el nombre) — igual que el asistente.
   const url = forma.url.value.trim();
   const neon = forma.neon.value.trim();
-  if (!nombre || !url) {
-    error.textContent = "El nombre del territorio y la URL de su base local no pueden quedar vacíos.";
+  if (!nombre) {
+    error.textContent = "El nombre del territorio no puede quedar vacío.";
     error.hidden = false;
     return;
   }

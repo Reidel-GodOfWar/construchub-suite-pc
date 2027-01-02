@@ -41,14 +41,15 @@
       </label>
 
       <label class="asistente-campo">
-        <span class="asistente-rotulo">URL de la base de datos local</span>
+        <span class="asistente-rotulo">URL de la base de datos local (vacía = la base de la app)</span>
         <input class="asistente-entrada" type="text" name="url" id="url"
-               placeholder="postgresql://usuario@127.0.0.1:5432/territorio_isla_juventud"
-               autocomplete="off" required />
+               placeholder="postgresql://suite@127.0.0.1:5432/territorio_isla_juventud"
+               autocomplete="off" />
         <span class="asistente-ayuda">
-          La dirección del PostgreSQL local de este territorio en su equipo. El clúster
-          embebido de la app (PC-F-B.3) la gestionará automáticamente; mientras llega,
-          es la base que usted mantiene.
+          Déjela vacía y la app usará su propio PostgreSQL embebido: la base del
+          territorio nace aquí, en su equipo, sin instalar nada. El puerto lo decide
+          la app en cada arranque — solo el nombre de la base es suyo. En
+          desarrollo (sin el paquete instalado) escriba aquí la URL de su base.
         </span>
       </label>
 

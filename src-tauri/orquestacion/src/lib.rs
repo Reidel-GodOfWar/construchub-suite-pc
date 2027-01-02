@@ -49,7 +49,7 @@
 use std::collections::VecDeque;
 use std::io::{BufRead, BufReader, Read};
 use std::net::{TcpStream, ToSocketAddrs};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -801,13 +801,30 @@ fn esperar_postgres(
     }
 }
 
+/// El programa Node con el que corre el runtime del escritorio (PC-F-F.1):
+/// el PAQUETE instala su propio Node en `<raiz>/runtime/node.exe` (el pin de
+/// scripts/node.pin.json — ADR-0002: el runtime local es fiel, mismo motor
+/// que el build, sin exigir Node instalado en la máquina del usuario); si no
+/// existe (desarrollo y pruebas), el `node` del PATH de siempre. La búsqueda
+/// es por archivo, no por plataforma: en Linux el `node.exe` jamás está y en
+/// el paquete de Windows siempre lo está — sin cfg! ni condiciones dobles.
+pub fn programa_node(raiz: &Path) -> String {
+    let empaquetado = raiz.join("runtime").join("node.exe");
+    if empaquetado.is_file() {
+        empaquetado.to_string_lossy().into_owned()
+    } else {
+        "node".into()
+    }
+}
+
 /// Construye el comando del sidecar según la configuración: el del
 /// repositorio (producto, contrato B.4) o el personalizado de las pruebas.
 fn comando_sidecar(cfg: &Configuracion) -> Result<(String, Vec<String>), Fallo> {
     match &cfg.proceso_sidecar {
         ProcesoSidecar::DelRepositorio => {
             // El contrato sellado: node sidecar/sidecar.mjs --pg-url <url>.
-            // La ruta es absoluta desde la raíz — sin depender del cwd.
+            // La ruta es absoluta desde la raíz — sin depender del cwd; el
+            // «node» es el del paquete cuando el paquete lo trae (F.1).
             let guion = cfg.raiz.join("sidecar").join("sidecar.mjs");
             if !guion.is_file() {
                 return Err(Fallo::Configuracion(format!(
@@ -825,7 +842,7 @@ fn comando_sidecar(cfg: &Configuracion) -> Result<(String, Vec<String>), Fallo> 
                 argumentos.push("--config-dir".into());
                 argumentos.push(directorio.to_string_lossy().into_owned());
             }
-            Ok(("node".into(), argumentos))
+            Ok((programa_node(&cfg.raiz), argumentos))
         }
         ProcesoSidecar::Personalizado {
             programa,

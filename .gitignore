@@ -16,6 +16,12 @@ target/
 src-tauri/target/
 src-tauri/gen/
 
+# --- El paquete del instalador (PC-F-F.1) ---------------------------------------
+# El staging que scripts/empaquetar.mjs tiende junto al exe para que
+# tauri build lo copie al instalador: TODO se re-deriva del pin (vendor,
+# artefacto, kit, binarios) — jamás se commitea.
+src-tauri/paquete/
+
 # --- Vendor del monorepo original (ADR-0004) ----------------------------------
 # El clon de trabajo se materializa aquí con scripts/vendor.mjs (PC-F-B.1);
 # NUNCA se commitea: el pin vive en suite.pin.json.

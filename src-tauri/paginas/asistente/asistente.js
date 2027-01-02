@@ -46,10 +46,14 @@ async function crearYActivar(evento) {
   // tauri.conf.json tampoco dejaría un objetivo externo).
   evento.preventDefault();
   const nombre = forma.nombre.value.trim();
+  // PC-F-F.1: la URL puede quedar VACÍA — el paquete instala su propio
+  // PostgreSQL y la cáscara compone la URL del territorio desde el nombre
+  // (el clúster refresca el puerto en cada arranque). Solo en desarrollo
+  // (sin clúster del paquete) la URL es obligatoria — la cáscara lo dice.
   const url = forma.url.value.trim();
   const neon = forma.neon.value.trim();
-  if (!nombre || !url) {
-    return fallar("El nombre del territorio y la URL de su base local no pueden quedar vacíos.");
+  if (!nombre) {
+    return fallar("El nombre del territorio no puede quedar vacío.");
   }
 
   // El botón se clava mientras la cáscara trabaja: sin doble clic, sin forma
@@ -74,3 +78,27 @@ async function crearYActivar(evento) {
 }
 
 forma.addEventListener("submit", crearYActivar);
+
+/** La URL SUGERIDA del territorio (PC-F-F.1): el nombre de la base sale del
+ *  nombre del territorio (misma forma que la cáscara compone: minúsculas,
+ *  dígitos y guiones bajos — con normalización Unicode completa, la ventaja
+ *  de hacerla en la página). Se escribre solo mientras el campo esté VIRGEN
+ *  (el usuario que escribe su propia URL no se toca). */
+function sugerirUrl() {
+  if (forma.url.value.trim() !== "" || forma.url.dataset.editada === "1") return;
+  const slug = forma.nombre.value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+  const base = slug ? `territorio_${slug}` : "territorio";
+  forma.url.value = `postgresql://suite@127.0.0.1:5432/${base}`;
+}
+
+/** Marca el campo como editado a mano: las sugerencias dejan de pisarlo. */
+forma.url.addEventListener("input", () => {
+  forma.url.dataset.editada = "1";
+});
+forma.nombre.addEventListener("input", sugerirUrl);
+sugerirUrl();

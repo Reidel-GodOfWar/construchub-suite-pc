@@ -1,0 +1,10 @@
+{
+  "artefacto": "node-win-x64",
+  "version": "v26.15.1",
+  "url": "https://nodejs.org/dist/v26.15.1/node-v26.15.1-win-x64.zip",
+  "sha256": "d2547f11d5f9b9d227c73ae32ce7c47ea9acfdf1fe77421268909c5e0c37de1e",
+  "tamano_bytes": 41382715,
+  "fecha_pin": "2027-01-03",
+  "descripcion": "Node 26 para Windows x64 (la major del runtime del pin — el original corre sobre Node 26): el node.exe que el paquete pone en runtime/ y con el que corren el sidecar, el kit de migraciones y el gobierno del clúster embebido en la máquina del usuario, sin exigir Node instalado (ADR-0002: el runtime local es fiel — mismo motor que el build). La línea oficial nodejs.org/dist con SHA-256 del SHASUMS256.txt oficial: URL reproducible, binarios JAMÁS en el repo (ADR-0004 aplicado al runtime, igual que pg.pin.json a la base).",
+  "nota": "Este archivo es la ÚNICA referencia del runtime Node del paquete. Actualizarlo es decisión de fase (ventana de actualización del pin, PC-F-G.4) o aprobación del orquestador — misma disciplina que suite.pin.json y scripts/pg.pin.json."
+}

@@ -333,6 +333,35 @@ function validarEstructura() {
   if (!existsSync('scripts/neon-bootstrap.mjs')) {
     problemas.push('falta el bootstrap del territorio Neon: scripts/neon-bootstrap.mjs')
   }
+  // El empaquetado del producto (PC-F-F.1): el staging del paquete y la
+  // prueba de instalación limpia (los corre la CI en las dos generaciones
+  // de Windows), más el pin del Node del paquete.
+  if (!existsSync('scripts/empaquetar.mjs')) {
+    problemas.push('falta el staging del paquete: scripts/empaquetar.mjs')
+  }
+  if (!existsSync('scripts/prueba-instalacion.mjs')) {
+    problemas.push('falta la prueba de instalación: scripts/prueba-instalacion.mjs')
+  }
+  const pinNode = JSON.parse(leerTexto('scripts/node.pin.json') ?? 'null')
+  if (!pinNode || typeof pinNode !== 'object') {
+    problemas.push('scripts/node.pin.json ausente o no es JSON (PC-F-F.1)')
+  } else {
+    if (!/^https:\/\/nodejs\.org\/dist\/v\d+\.\d+\.\d+\/node-v\d+\.\d+\.\d+-win-x64\.zip$/.test(String(pinNode.url))) {
+      problemas.push('scripts/node.pin.json.url no es el zip oficial de nodejs.org/dist (URL reproducible)')
+    }
+    if (!/^[0-9a-f]{64}$/.test(String(pinNode.sha256))) {
+      problemas.push('scripts/node.pin.json.sha256 no es un SHA-256 completo (64 hex)')
+    }
+    if (!/^v\d+\.\d+\.\d+$/.test(String(pinNode.version))) {
+      problemas.push('scripts/node.pin.json.version no es vX.Y.Z')
+    }
+    if (!/^\d+$/.test(String(pinNode.tamano_bytes))) {
+      problemas.push('scripts/node.pin.json.tamano_bytes no es un número entero de bytes')
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(pinNode.fecha_pin))) {
+      problemas.push('scripts/node.pin.json.fecha_pin no es YYYY-MM-DD')
+    }
+  }
   // Primera carga del catálogo precons (PC-F-E.5): la herramienta del
   // operador que siembra la semilla empaquetada del pin en el territorio
   // con verificación por contrato (la auto-prueba la corre la CI).

@@ -8,6 +8,61 @@ refleja en la vista «Novedades» de la app (directriz 5 de AGENTS.md).
 ## [Sin publicar]
 
 ### Agregado
+- **PC-F-F.1 (instaladores y paquete) CERRADA — el criterio verificado:
+  «instalación limpia en un Windows 10 y un 11 vírgenes», por el job
+  `empaquetado` de la CI (matriz windows-2022/windows-2025): instalación
+  NSIS silenciosa → PRIMER ARRANQUE REAL de la cadena completa contra el
+  paquete → salida limpia sin huérfanos → segundo arranque →
+  desinstalación → MSI:**
+  - **EL PAQUETE** (`scripts/empaquetar.mjs` — el staging que `tauri
+    build` copia junto al exe): la FORMA DE RAÍZ del producto (pin +
+    sidecar + artefacto standalone del pin) + el **KIT de migraciones**
+    (el prisma CLI de la versión exacta del pin + prisma.config.ts +
+    prisma/{schema,migrations} VERBATIM del vendor — `migrate deploy`
+    sin pnpm ni vendor en la máquina del usuario; la familia Studio
+    podada, −45 MiB, verificada corriendo las 11/11 contra un PG real) +
+    el **PG embebido RECORTADO** (`share/locale` fuera: 77,3 MiB contra
+    los 100,3 de B.3 — la decisión pendiente ejecutada) + el **Node
+    pineado** (`scripts/node.pin.json`: v26.15.1 win-x64, SHA-256 del
+    SHASUMS256.txt oficial). Medición de peso publicada (~463 MiB
+    lógicos) y verificación por contrato (`--verificar`).
+  - **EL CABLEADO DEL CLÚSTER EMBEBIDO** (el pendiente de D.1/F.1, en la
+    cáscara): antes de cada arranque local con paquete, `asegurar_cluster
+    _embebido` corre el gobierno del clúster (idempotente: initdb la
+    primera vez, el RESIDENTE de una sesión anterior si vive —
+    `postmaster.pid`), lee la URL viva y **refresca la URL del perfil con
+    el puerto real de la sesión** (la URL de perfiles.json ES la
+    persistencia del puerto); al cerrar, la app BAJA el clúster que
+    aseguró (sin huérfanos — la disciplina de C.2). El **asistente ya no
+    exige URLs**: vacío = la base de la app, compuesta desde el nombre
+    del territorio (`territorio_<slug>`) con la sugerencia calculada en
+    la página (Unicode completo del lado del JS).
+  - **El motor gana sus dos piezas de producto, por FORMA y sin
+    banderas**: `programa_node` (el sidecar corre con el
+    `<raiz>/runtime/node.exe` del paquete cuando existe, `node` del PATH
+    si no) y `FuenteMigraciones` (el paso de migraciones usa el KIT si
+    `<raiz>/migraciones/node_modules` existe, el vendor de siempre si no
+    — con SU unitaria clavando el contrato).
+  - **`tauri.conf.json`**: el mapa `bundle.resources` del paquete,
+    WebView2 `embedBootstrapper` (el bootstrapper VIAJA en el instalador),
+    NSIS **currentUser en español** (sin UAC — la disciplina de B.3
+    aplicada al instalador) y MSI es-ES.
+  - **`scripts/prueba-instalacion.mjs`** — EL CRITERIO, ejecutable en el
+    runner: medición de los instaladores, NSIS /S, el primer arranque con
+    el registro de la app capturado (marcador «WebView apuntada a la
+    suite local»; los procesos vivos verificados), taskkill SIN /F (el
+    cierre de ventana de siempre) y la verificación de que NO queda
+    `postgres.exe` ni `node.exe`, el segundo arranque (el «no re-aplica
+    nada» de D.1 sobre el paquete), la desinstalación y el MSI silencioso
+    con su desinstalación limpia.
+  - **`pg-embebido.mjs`** con DOS piezas de producto: `--arrancar`
+    **idempotente contra el clúster residente** y el sobre-ride de espejo
+    `CONSTRUHUB_PG_JAR_URL` (el SHA-256 del pin se verifica igual). CI:
+    el job `empaquetado` con sus instaladores como artefactos (7 días,
+    hasta F.4); higiene: canónicos nuevos + la validación del pin de
+    Node. Regresión 112/112 (82 unitarias + 30 de integración), clippy 0,
+    rustfmt limpio.
+
 - **PC-F-E.5 (primera carga del catálogo) CERRADA — con esto la fase
   PC-F-E COMPLETA (M5) y el criterio verificado: «conteos y SHA-256
   coinciden», en DOS planos (la prueba del motor con la SEMILLA REAL y la

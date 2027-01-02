@@ -119,8 +119,9 @@ construchub-suite-pc/
 │                             # scripts/pg.pin.json + materialización y
 │                             # gobierno del clúster (B.3) —, humos (B.2/B.5),
 │                             # bootstrap del territorio Neon (E.2), primera
-│                             # carga del catálogo precons (E.5) e higiene
-│                             # de la CI
+│                             # carga del catálogo precons (E.5), staging
+│                             # del paquete + prueba de instalación (F.1)
+│                             # e higiene de la CI
 ├── overlays/                 # pegamento de build sobre el vendor (ADR-0004 §3):
 │                             # `plataforma-standalone` (B.2: salida standalone)
 │                             # y `adjuntos-locales` (D.4: el almacén local de
