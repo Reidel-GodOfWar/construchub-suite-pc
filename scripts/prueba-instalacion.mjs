@@ -73,16 +73,98 @@ function ejecutar(titulo, programa, argumentos) {
   return salida
 }
 
-/** Espera a que una condición sea verdad, sondeando cada segundo. */
-function esperar(titulo, condicion, topeSegundos) {
+/**
+ * Espera a que una condición sea verdad, sondeando cada segundo. Los pasos
+ * de instalar/desinstalar escriben ~13k archivos (el kit de prisma es la
+ * mayoría) con el antivirus del runner escaneando cada uno: tardan MINUTOS,
+ * y sin informe un tope es indistinguible de un colgado — cada 20 s se
+ * imprime lo que devuelva `informe` (el estado del disco). Al vencer, se
+ * vuelcan los procesos vivos: la razón del «no llegó» debe leerse en el
+ * propio log de la CI (lección de la corrida 53342008081: 180 s a ciegas).
+ */
+function esperar(titulo, condicion, topeSegundos, informe = null) {
   const vencimiento = Date.now() + topeSegundos * 1000
+  let ultimoInforme = Date.now()
   while (Date.now() < vencimiento) {
     const valor = condicion()
     if (valor) return valor
+    if (informe && Date.now() - ultimoInforme >= 20000) {
+      console.log(`  … ${titulo}: ${informe()}`)
+      ultimoInforme = Date.now()
+    }
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1000)
   }
   console.error(`✗ ${titulo} no llegó en ${topeSegundos} s`)
+  volcarProcesos()
   process.exit(1)
+}
+
+/**
+ * Volcado de los procesos con interés para el diagnóstico — instalador,
+ * bootstrapper de WebView2, msiexec, la app, node, postgres — para que un
+ * paso vencido diga QUÉ seguía vivo (¿colgado extrayendo? ¿abortado con un
+ * diálogo invisible? ¿muerto y sin nada en disco?).
+ */
+function volcarProcesos() {
+  const sospechosos = [
+    /setup\.exe/i,
+    /webview/i,
+    /msiexec/i,
+    /uninstall/i,
+    /nsis/i,
+    new RegExp(PRODUCTO.replaceAll(' ', '\\s+'), 'i'),
+    /node\.exe/i,
+    /postgres\.exe/i,
+  ]
+  const salida = spawnSync('tasklist', [], { encoding: 'utf8' })
+  console.error('  — procesos vivos al vencer (tasklist filtrado) —')
+  for (const linea of String(salida.stdout || '').split('\n')) {
+    if (sospechosos.some((patron) => patron.test(linea))) {
+      console.error(`  ${linea.trim()}`)
+    }
+  }
+}
+
+/** El estado del disco de instalación: existe ya el directorio, cuántos
+ *  archivos y bytes lleva — el informe de progreso de los topes largos. */
+function estadoInstalacion() {
+  const contar = (raiz) => {
+    let archivos = 0
+    let bytes = 0
+    const ver = (actual) => {
+      const stat = statSync(actual, { throwIfNoEntry: false })
+      if (!stat) return
+      if (stat.isDirectory()) {
+        for (const e of readdirSync(actual)) ver(join(actual, e))
+      } else {
+        archivos += 1
+        bytes += stat.size
+      }
+    }
+    ver(raiz)
+    return `${archivos.toLocaleString('es')} archivos · ${mib(bytes)} MiB`
+  }
+  for (const base of ['LOCALAPPDATA', 'ProgramFiles']) {
+    const raiz = join(process.env[base] || '', PRODUCTO)
+    if (existsSync(raiz)) return `${base}\\${PRODUCTO}: ${contar(raiz)}`
+  }
+  return 'aún sin directorio de instalación'
+}
+
+/**
+ * La versión del runtime de WebView2 en el registro — LA MISMA detección
+ * que hace el instalador de Tauri (webview2.nsh lee «pv» de EdgeUpdate): se
+ * reporta al empezar para que el log diga qué vio el instalador. La imagen
+ * del runner NO lo trae; un paso previo de la CI lo instala (una máquina de
+ * usuario real lo tiene de fábrica — ver el comentario del paso en ci.yml).
+ */
+function webview2Presente() {
+  const consulta = spawnSync(
+    'reg',
+    ['query', 'HKLM\\SOFTWARE\\WOW6432Node\\Microsoft\\EdgeUpdate\\Clients\\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}', '/v', 'pv'],
+    { encoding: 'utf8' },
+  )
+  return /REG_SZ\s+(\S+)/.exec(String(consulta.stdout || ''))?.[1] ?? null
 }
 
 /** ¿Un proceso con ese nombre de imagen vive? (tasklist, el reporte del SO) */
@@ -125,32 +207,51 @@ function medirInstaladores() {
 
 function instalarNsis(exe) {
   console.log('— instalación NSIS silenciosa (/S, por usuario, sin permisos elevados) —')
-  // El instalador NSIS en modo silencioso devuelve antes de terminar de
-  // copiar: se espera al EXE INSTALADO como señal de fin.
-  spawnSync(exe, ['/S'], { encoding: 'utf8' })
+  // El instalador NSIS corre hasta terminar la instalación y devuelve su
+  // código: 0 completo; 2 = Abort (la sección WebView2 aborta en silencio
+  // si el bootstrapper embebido no logra instalar el runtime — la corrida
+  // 53342008081 murió así, a los 17 s y sin tender NADA). Con código
+  // distinto de 0 se falla YA, con el volcado de procesos. El TOPE de
+  // spawnSync (20 min): un instalador colgado en un diálogo invisible no
+  // puede colgar el PASO — al vencer, Node lo mata y el status llega
+  // null, que cae en el mismo camino de fallo con diagnóstico.
+  const lanzado = spawnSync(exe, ['/S'], { encoding: 'utf8', timeout: 20 * 60 * 1000 })
+  console.log(`  · instalador terminado con código ${lanzado.status}`)
+  if (lanzado.status !== 0) {
+    console.error(`✗ el instalador NSIS abortó (código ${lanzado.status}) — Abort silencioso:`)
+    console.error('  lo típico es la sección WebView2: el bootstrapper embebido no logró instalar el runtime (¿falta el paso previo de WebView2 de la CI?)')
+    volcarProcesos()
+    process.exit(1)
+  }
+  // El exe es el PRIMER archivo de la sección Install: si aparece, la
+  // instalación avanzó. Los ~13k archivos restantes tardan minutos con el
+  // antivirus del runner — de ahí el tope holgado y el informe de progreso.
   const instalado = esperar(
     'la instalación NSIS',
     () => hallarExeInstalado(),
-    180,
+    600,
+    estadoInstalacion,
   )
   console.log(`  · instalado en: ${instalado}`)
+  const instalacion = join(instalado, '..')
   // El contrato del paquete: la FORMA de raíz que resolver_raiz espera, el
-  // clúster, el kit, el artefacto y el Node del paquete — JUNTO al exe.
+  // clúster, el kit, el artefacto y el Node del paquete — JUNTO al exe. El
+  // exe aparece PRIMERO (es el primer File de la sección Install); el resto
+  // del paquete sigue copiándose — las piezas se ESPERAN, no se suponen.
   const piezas = [
     'suite.pin.json',
+    'uninstall.exe',
     join('sidecar', 'sidecar.mjs'),
     join('scripts', 'pg-embebido.mjs'),
     join('migraciones', 'node_modules', 'prisma', 'build', 'index.js'),
     join('pg', 'bin'),
     join('runtime', 'node.exe'),
   ]
-  const instalacion = join(instalado, '..')
-  for (const pieza of piezas) {
-    if (!existsSync(join(instalacion, pieza))) {
-      console.error(`✗ el instalador no tendió: ${pieza}`)
-      process.exit(1)
-    }
-  }
+  const faltante = () => piezas.filter((p) => !existsSync(join(instalacion, p)))
+  esperar('las piezas del paquete junto al exe', () => {
+    const faltan = faltante()
+    return faltan.length === 0 || null
+  }, 600, () => `faltan ${faltante().length} de ${piezas.length} (${estadoInstalacion()})`)
   console.log(`  · las ${piezas.length} piezas del paquete están junto al exe (la forma de raíz del producto)`)
   return { exeApp: instalado, instalacion }
 }
@@ -175,10 +276,22 @@ function primerArranque({ exeApp }) {
           {
             id: 'perfil-prueba',
             nombre: 'Isla de la Juventud',
+            // El PUERTO (1) es deliberadamente inservible: el cableado de F.1
+            // asegura el clúster del paquete y REFRESCA la URL con el puerto
+            // real de la sesión (y desde este mismo commit la PERSISTE de
+            // vuelta en este archivo — fijar_url_activa). El puerto de la
+            // siembra solo prueba que el clúster manda, no el archivo.
             url: 'postgresql://suite@127.0.0.1:1/territorio_prueba_instalacion',
             neon: null,
             adjuntos_nube: false,
             cloudinary: null,
+            // creado_en/activado_en son OBLIGATORIOS para desde_valor (el
+            // lector de perfiles.json): sin ellos el perfil sembrado da
+            // «Malformado» y el arranque reventaría en fallo-perfiles antes
+            // de tocar el clúster — la lección cazada ANTES de que la CI la
+            // cobrara.
+            creado_en: '2027-01-03T00:00:00Z',
+            activado_en: '2027-01-03T00:00:00Z',
           },
         ],
       },
@@ -223,6 +336,21 @@ function primerArranque({ exeApp }) {
     }
   }
   console.log('  ✓ cadena completa: clúster del paquete arriba, migraciones por el kit, suite sirviendo, WebView apuntada')
+  // La persistencia del PUERTO (el contrato de fijar_url_activa): perfiles.json
+  // debe llevar YA la URL refrescada del clúster — el puerto inservible de la
+  // siembra murió con el arranque y la BASE se conservó. El sync releerá el
+  // DISCO: sin esta re-escritura, un cambio de puerto entre sesiones dejaría
+  // al sync apuntando al puerto de ayer.
+  const sembrado = JSON.parse(readFileSync(join(dirConfig, 'perfiles.json'), 'utf8'))
+  const urlPersistida = sembrado.perfiles[0].url
+  if (
+    urlPersistida === 'postgresql://suite@127.0.0.1:1/territorio_prueba_instalacion' ||
+    !urlPersistida.endsWith('/territorio_prueba_instalacion')
+  ) {
+    console.error(`✗ la URL del puerto no quedó persistida (perfiles.json trae «${urlPersistida}»)`)
+    process.exit(1)
+  }
+  console.log(`  ✓ la URL del clúster quedó persistida en perfiles.json (${urlPersistida})`)
   return { proceso }
 }
 
@@ -250,19 +378,20 @@ function salidaLimpia({ proceso }) {
 
 function probarMsi({ msi }) {
   console.log('— instalación MSI silenciosa (msiexec /quiet) y desinstalación —')
+  // msiexec DEVUELVE al lanzar; la instalación real (los ~13k archivos con
+  // el antivirus del runner) se espera con el informe de progreso.
   ejecutar('msiexec /i /quiet (instalación por máquina)', 'msiexec', ['/i', msi, '/quiet'])
-  const instalado = esperar('la instalación MSI', () => hallarExeInstalado(), 180)
+  const instalado = esperar('la instalación MSI', () => hallarExeInstalado(), 600, estadoInstalacion)
   console.log(`  · instalado en: ${instalado}`)
   const instalacion = join(instalado, '..')
-  for (const pieza of ['suite.pin.json', join('sidecar', 'sidecar.mjs'), join('runtime', 'node.exe')]) {
-    if (!existsSync(join(instalacion, pieza))) {
-      console.error(`✗ el MSI no tendió: ${pieza}`)
-      process.exit(1)
-    }
-  }
+  const piezasMsi = ['suite.pin.json', join('sidecar', 'sidecar.mjs'), join('runtime', 'node.exe')]
+  const faltante = () => piezasMsi.filter((p) => !existsSync(join(instalacion, p)))
+  esperar('las piezas del paquete por la vía MSI', () => {
+    return faltante().length === 0 || null
+  }, 600, () => `faltan ${faltante().length} de ${piezasMsi.length} (${estadoInstalacion()})`)
   console.log('  ✓ el MSI tiende el mismo paquete (forma de raíz + clúster + Node)')
   ejecutar('msiexec /x /quiet (desinstalación limpia)', 'msiexec', ['/x', msi, '/quiet'])
-  esperar('la desinstalación MSI', () => !hallarExeInstalado(), 180)
+  esperar('la desinstalación MSI', () => !hallarExeInstalado(), 600, () => `persiste: ${estadoInstalacion()}`)
   console.log('  ✓ desinstalado — la máquina vuelve a estar limpia')
 }
 
@@ -274,6 +403,12 @@ function main() {
     process.exit(2)
   }
   const { exe, msi } = medirInstaladores()
+  // La misma detección que hará el instalador: qué runtime de WebView2 ve
+  // esta máquina. La imagen del runner NO lo trae (solo el navegador Edge);
+  // el paso previo de la CI lo instala. Si aquí sale null, el NSIS correría
+  // su bootstrapper embebido — y abortaría sin red o sin elevación.
+  const pv = webview2Presente()
+  console.log(`  · runtime de WebView2: ${pv ?? 'AUSENTE — el instalador correría el bootstrapper embebido'}`)
   const nsis = instalarNsis(exe)
   const arranque = primerArranque(nsis)
   salidaLimpia(arranque)
@@ -283,12 +418,17 @@ function main() {
   console.log('— SEGUNDO arranque (clúster migrado: nada que reaplicar) —')
   const segundo = primerArranque(nsis)
   salidaLimpia(segundo)
-  // El NSIS desinstala también (la máquina queda limpia para el MSI).
+  // El NSIS desinstala también (la máquina queda limpia para el MSI). El
+  // desinstalador se llama «uninstall.exe» DENTRO del directorio de
+  // instalación (lo escribe WriteUninstaller al final de la sección
+  // Install de la plantilla de Tauri — no existe el «Uninstall <producto>
+  // .exe» que la primera versión de este script buscaba).
   console.log('— desinstalación NSIS —')
-  const desinstalador = join(nsis.instalacion, 'Uninstall ConstrucHub Suite PC.exe')
+  const desinstalador = join(nsis.instalacion, 'uninstall.exe')
   if (existsSync(desinstalador)) {
-    spawnSync(desinstalador, ['/S'], { encoding: 'utf8' })
-    esperar('la desinstalación NSIS', () => !hallarExeInstalado(), 180)
+    const fuera = spawnSync(desinstalador, ['/S'], { encoding: 'utf8', timeout: 20 * 60 * 1000 })
+    console.log(`  · desinstalador terminado con código ${fuera.status}`)
+    esperar('la desinstalación NSIS', () => !hallarExeInstalado(), 600, () => `persiste: ${estadoInstalacion()}`)
     console.log('  ✓ desinstalado')
   } else {
     console.log('  · sin desinstalador visible (lo registra el instalador) — se sigue con el MSI')

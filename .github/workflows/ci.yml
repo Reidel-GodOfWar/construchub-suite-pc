@@ -523,7 +523,11 @@ jobs:
   empaquetado:
     name: empaquetado (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 75
+    # 90 min: el staging de windows-2022 ya pasa de 15 min y los pasos de
+    # instalar/desinstalar ~13k archivos con el antivirus del runner tienen
+    # topes de 600 s cada uno — el falso negativo por tope del JOB sería la
+    # peor forma de perder una corrida.
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -568,6 +572,35 @@ jobs:
       - name: "Producir los instaladores (tauri build: NSIS español + MSI)"
         run: tauri build --config tauri.conf.paquete.json
         working-directory: X:\src-tauri
+      # El runtime de WebView2: las imágenes de runner (Server 2022/2025)
+      # traen el NAVEGADOR Edge pero NO el runtime de WebView2 — una máquina
+      # de usuario real (Windows 10/11 actualizado) sí lo trae de fábrica.
+      # Sin él, el instalador NSIS de Tauri corre su bootstrapper embebido y
+      # ABORTA la instalación si no logra instalar el runtime (el runner no
+      # puede elevar) — la lección de la corrida 53342008081: el instalador
+      # murió a los 17 s sin tender nada. El criterio de F.1 es «Windows 10
+      # y 11 vírgenes» DE USUARIO: el runner se pone a la altura de esa
+      # máquina por la vía oficial (el MISMO bootstrapper que embebemos),
+      # ANTES de la prueba. El caso «máquina sin runtime y sin red» — el
+      # instalador offline completo de WebView2, +~127 MiB — es decisión de
+      # F.3, anotada en la bitácora de esta sesión.
+      - name: Asegurar el runtime de WebView2 (la imagen del runner no lo trae)
+        shell: pwsh
+        run: |
+          $guid = '{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
+          $clave = "HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\$guid"
+          $pv = (Get-ItemProperty -Path $clave -ErrorAction SilentlyContinue).'pv'
+          if ($pv) {
+            Write-Host "runtime de WebView2 ya presente: $pv"
+          } else {
+            Write-Host "instalando el runtime de WebView2 (bootstrapper oficial, silencioso)"
+            $descarga = "$env:TEMP\MicrosoftEdgeWebview2Setup.exe"
+            Invoke-WebRequest -Uri 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $descarga
+            Start-Process -FilePath $descarga -ArgumentList '/silent','/install' -Wait
+            $pv = (Get-ItemProperty -Path $clave -ErrorAction SilentlyContinue).'pv'
+            if (-not $pv) { throw 'el runtime de WebView2 no quedó instalado' }
+            Write-Host "runtime de WebView2 instalado: $pv"
+          }
       - name: Prueba de instalación — instalación limpia con arranque real (criterio PC-F-F.1)
         run: node scripts/prueba-instalacion.mjs
       - name: Guardar los instaladores como artefactos del flujo
