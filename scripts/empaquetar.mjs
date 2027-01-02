@@ -85,10 +85,15 @@ const SOLO_VERIFICAR = process.argv.includes('--verificar')
 
 // ---------- utilidades --------------------------------------------------------
 
-/** Ejecuta y muere con el paso que reventó (patrón del bootstrap de E.2). */
+/** Ejecuta y muere con el paso que reventó (patrón del bootstrap de E.2).
+ *  En Windows los shims .cmd (npm) van por cmd /c — Node no spawnea lotes
+ *  sin consola (la misma lección de build.mjs, PC-F-F.1). */
 function ejecutar(titulo, programa, argumentos, opciones = {}) {
   console.log(`— ${titulo} —`)
-  const salida = spawnSync(programa, argumentos, { encoding: 'utf8', ...opciones })
+  const esLote = /\.(cmd|bat)$/i.test(programa)
+  const salida = esLote
+    ? spawnSync('cmd', ['/c', programa, ...argumentos], { encoding: 'utf8', ...opciones })
+    : spawnSync(programa, argumentos, { encoding: 'utf8', ...opciones })
   if (salida.status !== 0) {
     console.error(String(salida.stdout || '').slice(-2000))
     console.error(String(salida.stderr || '').slice(-2000))
@@ -202,9 +207,10 @@ function tenderElKit() {
   // --omit=dev no aplica (prisma ES el paquete); --no-audit/--no-fund para
   // ruido cero, y --no-package-lock porque el kit no es un proyecto: es un
   // stagio reproducible desde el pin.
+  const NPM_CMD = process.platform === 'win32' ? 'npm.cmd' : 'npm'
   ejecutar(
     `npm install prisma@${versionPrisma} (la versión exacta del pin)`,
-    'npm',
+    NPM_CMD,
     ['install', `prisma@${versionPrisma}`, '--no-audit', '--no-fund', '--no-package-lock'],
     { cwd: kit },
   )

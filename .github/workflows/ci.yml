@@ -548,8 +548,12 @@ jobs:
         run: node scripts/empaquetar.mjs
       - name: Instalar el CLI de Tauri 2 (el que produce NSIS y MSI)
         run: npm install -g @tauri-apps/cli@2
+      # El overlay del PAQUETE: los bundle.resources viven SOLO aquí — el
+      # build script de Tauri VALIDA las rutas al compilar y el paquete
+      # existe únicamente tras el staging (los jobs rust/rust-windows
+      # compilan la cáscara sin él, con la config base).
       - name: "Producir los instaladores (tauri build: NSIS español + MSI)"
-        run: tauri build
+        run: tauri build --config tauri.conf.paquete.json
         working-directory: src-tauri
       - name: Prueba de instalación — instalación limpia con arranque real (criterio PC-F-F.1)
         run: node scripts/prueba-instalacion.mjs

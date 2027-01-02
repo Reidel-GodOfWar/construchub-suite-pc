@@ -176,7 +176,8 @@ function validarEstructura() {
   // llegue a fallar por una ruta rota.
   const cascara = [
     'src-tauri/Cargo.toml', 'src-tauri/Cargo.lock', 'src-tauri/build.rs',
-    'src-tauri/tauri.conf.json', 'src-tauri/src/main.rs', 'src-tauri/src/lib.rs',
+    'src-tauri/tauri.conf.json', 'src-tauri/tauri.conf.paquete.json',
+    'src-tauri/src/main.rs', 'src-tauri/src/lib.rs',
     'src-tauri/src/comandos.rs',
     'src-tauri/capabilities/principal.json',
     'src-tauri/paginas/arranque/index.html', 'src-tauri/paginas/arranque/arranque.css',

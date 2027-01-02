@@ -44,15 +44,6 @@
       "icons/128x128@2x.png",
       "icons/icon.ico"
     ],
-    "resources": {
-      "../paquete/suite.pin.json": "suite.pin.json",
-      "../paquete/sidecar/": "sidecar/",
-      "../paquete/dist/": "dist/",
-      "../paquete/scripts/pg-embebido.mjs": "scripts/pg-embebido.mjs",
-      "../paquete/migraciones/": "migraciones/",
-      "../paquete/pg/": "pg/",
-      "../paquete/runtime/": "runtime/"
-    },
     "windows": {
       "webviewInstallMode": {
         "type": "embedBootstrapper"

@@ -99,7 +99,15 @@ for (const clave of Object.keys(process.env)) {
 function ejecutar(titulo, comando, argumentos, opciones = {}) {
   console.log(`\n— ${titulo} —`)
   try {
-    execFileSync(comando, argumentos, { stdio: 'inherit', ...opciones })
+    // PC-F-F.1: en Windows los shims de npm/pnpm son .cmd y Node NO spawnea
+    // archivos por lotes sin consola (EINVAL desde el arreglo de CVE-2024-
+    // 27980) — van por cmd /c. La detección es por EXTENSIÓN del programa,
+    // no por plataforma: `node`/`git` (exe reales) pasan igual en Windows.
+    if (/\.(cmd|bat)$/i.test(comando)) {
+      execFileSync('cmd', ['/c', comando, ...argumentos], { stdio: 'inherit', ...opciones })
+    } else {
+      execFileSync(comando, argumentos, { stdio: 'inherit', ...opciones })
+    }
   } catch {
     console.error(`\n✗ el paso falló: ${titulo}`)
     process.exit(1)
@@ -155,18 +163,26 @@ const VENDOR_PKG = JSON.parse(readFileSync(join(VENDOR, 'package.json'), 'utf8')
 const PNPM_EXIGIDO = VENDOR_PKG.packageManager // «pnpm@12.28.0»
 const VERSION_PNPM = PNPM_EXIGIDO.split('@')[1]
 
+// El nombre del shim en ESTA plataforma (en Windows son .cmd — ver el
+// comentario de ejecutar; la prueba de versión sí puede leer su stdout).
+const SHIM_PNPM = process.platform === 'win32' ? 'cmd' : 'pnpm'
+const PREFIJO_PNPM = process.platform === 'win32' ? ['/c', 'pnpm'] : []
 let pnpmDisponible = ''
 try {
-  pnpmDisponible = execFileSync('pnpm', ['--version'], { encoding: 'utf8' }).trim()
+  pnpmDisponible = execFileSync(SHIM_PNPM, [...PREFIJO_PNPM, '--version'], { encoding: 'utf8' }).trim()
 } catch {
   pnpmDisponible = ''
 }
+// Los shims por su nombre de ESTA plataforma (en Windows son .cmd — el
+// comentario de ejecutar explica el porqué del cmd /c).
+const NPM_CMD = process.platform === 'win32' ? 'npm.cmd' : 'npm'
+const PNPM_CMD = process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm'
 if (pnpmDisponible !== VERSION_PNPM) {
   // Sin corepack de serie en Node 26: se instala la versión EXACTA del
   // packageManager del original — misma determinación que corepack, sin él.
   ejecutar(
     `pnpm: instalando la versión exacta del original (${PNPM_EXIGIDO})`,
-    'npm',
+    NPM_CMD,
     ['install', '--global', PNPM_EXIGIDO],
     { cwd: RAIZ },
   )
@@ -181,7 +197,7 @@ if (!SIN_INSTALAR) {
   // importa — es parte del build del original, no de este repo.
   ejecutar(
     'install: dependencias del original (con su postinstall de paquetes @suite/*)',
-    'pnpm',
+    PNPM_CMD,
     ['install', '--frozen-lockfile'],
     { cwd: VENDOR },
   )
@@ -217,7 +233,7 @@ for (const [clave, marcador] of Object.entries(MARCADORES_BUILD)) {
 // dependencias @suite/* montadas.
 ejecutar(
   'build: apps/plataforma del original (prisma generate ×2 + next build + verificación dinámica)',
-  'pnpm',
+  PNPM_CMD,
   ['--filter', 'plataforma-construchub', 'run', 'build'],
   { cwd: VENDOR, env: entornoBuild },
 )
