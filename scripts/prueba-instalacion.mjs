@@ -173,6 +173,29 @@ function procesoVivo(imagen) {
   return String(salida.stdout || '').toLowerCase().includes(imagen.toLowerCase())
 }
 
+/**
+ * Los PIDs vivos de una imagen (tasklist en CSV), menos los excluidos.
+ * Para node.exe se excluye SIEMPRE el PID de ESTE script: la prueba corre
+ * bajo node.exe en el runner, y sin la exclusión el chequeo de huérfanos
+ * fallaría contra la propia prueba (y el de la cadena pasaría de mentira,
+ * con el sidecar muerto). Es la diferencia entre «hay un node.exe» (que
+ * siempre es verdad aquí) y «el runtime de la app dejó su node».
+ */
+function pidsDe(imagen, excluir = []) {
+  const salida = spawnSync(
+    'tasklist',
+    ['/FI', `IMAGENAME eq ${imagen}`, '/FO', 'CSV', '/NH'],
+    { encoding: 'utf8' },
+  )
+  const pids = []
+  for (const linea of String(salida.stdout || '').split('\n')) {
+    const pid = Number(/,"(\d+)"/.exec(linea)?.[1])
+    // La línea «INFO: No tasks are running…» no matchea y se va sola.
+    if (Number.isFinite(pid) && !excluir.includes(pid)) pids.push(pid)
+  }
+  return pids
+}
+
 /** Busca el exe instalado por el instalador (NSIS por usuario, MSI por
  *  máquina — se mira en ambos sitios, el que esté). */
 function hallarExeInstalado() {
@@ -329,11 +352,16 @@ function primerArranque({ exeApp }) {
     process.exit(1)
   }
   // El clúster y el sidecar viven como procesos del usuario (sin servicios).
-  for (const imagen of ['postgres.exe', 'node.exe']) {
-    if (!procesoVivo(imagen)) {
-      console.error(`✗ el runtime no dejó vivo a ${imagen} — la cadena quedó a medias`)
-      process.exit(1)
-    }
+  // El node.exe se cuenta EXCLUYENDO el PID de esta prueba (pidsDe): aquí
+  // «hay un node.exe» es trivialmente verdad — el que debe vivir es el del
+  // SIDECAR, distinto del nuestro.
+  if (pidsDe('postgres.exe').length === 0) {
+    console.error('✗ el runtime no dejó vivo a postgres.exe — la cadena quedó a medias')
+    process.exit(1)
+  }
+  if (pidsDe('node.exe', [process.pid]).length === 0) {
+    console.error('✗ el runtime no dejó vivo al node.exe del sidecar — la cadena quedó a medias')
+    process.exit(1)
   }
   console.log('  ✓ cadena completa: clúster del paquete arriba, migraciones por el kit, suite sirviendo, WebView apuntada')
   // La persistencia del PUERTO (el contrato de fijar_url_activa): perfiles.json
@@ -364,12 +392,16 @@ function salidaLimpia({ proceso }) {
     '/IM', `${PRODUCTO}.exe`,
   ])
   esperar('la salida de la app', () => !procesoVivo(`${PRODUCTO}.exe`), 60)
-  // La disciplina de C.2/F.1: sin huérfanos — ni postgres ni node del paquete.
-  for (const imagen of ['postgres.exe', 'node.exe']) {
-    if (procesoVivo(imagen)) {
-      console.error(`✗ ${imagen} sigue vivo tras cerrar la app — huérfano del producto`)
-      process.exit(1)
-    }
+  // La disciplina de C.2/F.1: sin huérfanos — ni postgres ni node del
+  // paquete. El node.exe se mira EXCLUYENDO esta prueba (pidsDe): sin la
+  // exclusión, el propio script del runner sería un «huérfano» eterno.
+  if (pidsDe('postgres.exe').length > 0) {
+    console.error('✗ postgres.exe sigue vivo tras cerrar la app — huérfano del producto')
+    process.exit(1)
+  }
+  if (pidsDe('node.exe', [process.pid]).length > 0) {
+    console.error('✗ node.exe sigue vivo tras cerrar la app (aparte de esta prueba) — huérfano del producto')
+    process.exit(1)
   }
   console.log('  ✓ app cerrada, runtime abajo, clúster abajo — sin procesos huérfanos')
 }
