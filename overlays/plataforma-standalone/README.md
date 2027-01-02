@@ -1,15 +1,17 @@
-# Overlay «plataforma-standalone» — salida standalone del shell (PC-F-B.2)
+# Overlay «plataforma-standalone» — salida standalone del shell (PC-F-B.2/F.1)
 
 **Sección del plan que lo aplica:** PC-F-B.2 (build standalone de
-`apps/plataforma`).
+`apps/plataforma`) y PC-F-F.1 (build del original en Windows).
 **Estado:** **activo** — `scripts/build.mjs` lo ejecuta (`aplicar.mjs`) en
 cada build y revierte el vendor al terminar.
 
 ## Qué toca
 
-Un único archivo del vendor: `apps/plataforma/next.config.ts` del clon
-`.vendor/construchub-suite`. Concretamente, añade al objeto `nextConfig` la
-salida standalone de Next.js:
+**DOS archivos del vendor** (cada uno con su ancla, su idempotencia y su
+verificación — el contrato de overlays/README.md):
+
+1. `apps/plataforma/next.config.ts` del clon `.vendor/construchub-suite`.
+   Añade al objeto `nextConfig` la salida standalone de Next.js:
 
 ```ts
 // ANTES (así viene el original — suficiente para Vercel):
@@ -28,6 +30,16 @@ Todo lo demás del archivo queda intacto, incluidas las constantes
 `NEXT_PUBLIC_PRECONS_BASE`/`NEXT_PUBLIC_OBRA_BASE`/`NEXT_PUBLIC_GESTION_BASE`
 («/precons», «/obra», «/gestion»): las rutas de montaje del shell son
 idénticas en local — es la parte del ADR-0002 de «runtime local fiel».
+
+2. **`.npmrc` de la raíz del vendor (PC-F-F.1)**: añade
+   `shell-emulator=true`. El build del original usa la sintaxis POSIX de
+   variables en línea (`PRISMA_SCHEMA_FILE=… prisma generate`), que cmd.exe
+   no entiende — el original jamás construyó en Windows (Vercel es Linux) y
+   el empaquetado del producto (PC-F-F.1) construye en runners Windows. El
+   emulador de shell de pnpm interpreta esa sintaxis en Windows SIN tocar un
+   script del pin (ADR-0004: el pegamento vive aquí, jamás en el original);
+   en Linux no cambia nada (pnpm sigue con /bin/sh). El archivo es rastreado
+   del pin: la reversión (`git checkout -- .`) lo devuelve exacto.
 
 ## Por qué existe
 

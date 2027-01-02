@@ -275,7 +275,7 @@ pub(crate) fn asegurar_cluster_embebido(
         .nth(1)
         .unwrap_or_default()
         .trim();
-    let Some((host_puerto, _base)) = cluster_url.split_once('/').map(|(a, b)| (a, b)) else {
+    let Some((host_puerto, _base)) = cluster_url.split_once('/') else {
         return Err("la URL del clúster no tiene la forma esperada".into());
     };
     let url_real = sustituir_autoridad(pg_url, host_puerto);
