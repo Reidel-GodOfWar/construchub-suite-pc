@@ -65,6 +65,22 @@ function dirConfigApp() {
   return join(process.env.APPDATA || '', 'construchub-suite-pc')
 }
 
+/**
+ * ¿La carpeta de datos de WebView2 (EBWebView) existe bajo el identificador
+ * de la app? wry la crea al INICIALIZAR el runtime — su ausencia con la app
+ * viva significa que la inicialización ni siquiera empezó (el tramo exacto
+ * del bloqueo; los latidos de la cáscara lo delimitan desde el otro lado).
+ */
+function estadoWebView2() {
+  const identificador = JSON.parse(
+    readFileSync(join(RAIZ, 'src-tauri', 'tauri.conf.json'), 'utf8'),
+  ).identifier
+  const carpeta = join(process.env.LOCALAPPDATA || '', identificador)
+  if (!existsSync(carpeta)) return '· WebView2: SIN carpeta de datos (no inicializó)'
+  const dentro = readdirSync(carpeta)
+  return `· WebView2: carpeta de datos presente (${dentro.length} entradas: ${dentro.slice(0, 4).join(', ')}…)`
+}
+
 /** La base del perfil de prueba (el nombre también nombra el archivo de la
  *  semilla: semilla-<base>.json — ver el «clic» del segundo arranque). */
 const BASE_PRUEBA = 'territorio_prueba_instalacion'
@@ -129,7 +145,10 @@ function esperar(titulo, condicion, topeSegundos, informe = null) {
  * Volcado de los procesos con interés para el diagnóstico — instalador,
  * bootstrapper de WebView2, msiexec, la app, node, postgres — para que un
  * paso vencido diga QUÉ seguía vivo (¿colgado extrayendo? ¿abortado con un
- * diálogo invisible? ¿muerto y sin nada en disco?).
+ * diálogo invisible? ¿muerto y sin nada en disco?). Con `tasklist /v` en
+ * CSV: el TÍTULO DE VENTANA de cada proceso — un diálogo bloqueante
+ * («runtime no hallado», un error nativo) se ve por su título aunque
+ * nadie pueda ver la pantalla del runner.
  */
 function volcarProcesos() {
   const sospechosos = [
@@ -145,8 +164,8 @@ function volcarProcesos() {
     /node\.exe/i,
     /postgres\.exe/i,
   ]
-  const salida = spawnSync('tasklist', [], { encoding: 'utf8' })
-  console.error('  — procesos vivos al vencer (tasklist filtrado) —')
+  const salida = spawnSync('tasklist', ['/V', '/FO', 'CSV'], { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 })
+  console.error('  — procesos vivos al vencer (tasklist /v filtrado: nombre, PID, memoria, ESTADO, título de ventana) —')
   for (const linea of String(salida.stdout || '').split('\n')) {
     if (sospechosos.some((patron) => patron.test(linea))) {
       console.error(`  ${linea.trim()}`)
@@ -406,7 +425,7 @@ function primerArranque({ exeApp }, marcador) {
   }, 420, () => {
     const lineas = todoElRegistro().split('\n').filter((l) => l.trim())
     const ultima = lineas.at(-1) ?? '(la app aún en silencio)'
-    return `${lineas.length} líneas de la app; última: «${ultima.slice(0, 110)}»`
+    return `${lineas.length} líneas de la app; última: «${ultima.slice(0, 110)}» · ${estadoWebView2()}`
   })
   if (listo === 'fallo') {
     console.error('✗ el arranque del paquete falló (diagnóstico arriba, en las líneas «app> ✗ …»)')

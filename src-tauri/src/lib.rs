@@ -522,6 +522,10 @@ fn conmutar(manejador: &AppHandle) {
 /// registro mismo está dañado, la página de perfiles con su guía de
 /// reparación (PC-F-C.4) — el diagnóstico del análisis viaja al estado.
 fn lanzar_con_perfil_activo(manejador: &AppHandle) {
+    // El latido de la CONMUTACIÓN: el registro de la cáscara se lee como
+    // una historia (proceso → ventana → conmutación → clúster → migraciones
+    // → sidecar → WebView) — esta línea abre el capítulo del perfil activo.
+    eprintln!("· cáscara: conmutando al perfil activo (leyendo perfiles.json)");
     // Limpiar el diagnóstico del intento anterior (PC-F-C.4): la página de
     // estado que se abra ahora pintará el fallo de ESTE arranque, no el de
     // una conmutación ya superada.
@@ -917,6 +921,12 @@ fn armar_vigia_muerte(manejador: AppHandle, cancelacion: Cancelacion, territorio
 // compila para móvil; en el escritorio de Windows es inerte.
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // EL PRIMER LATIDO del proceso (PC-F-F.1): separa «el proceso vive y su
+    // registro llega» de «la ventana no llegó a crearse» — en la prueba de
+    // instalación de la CI, una cáscara MUDA colgada en la inicialización
+    // de la WebView era indistinguible del silencio del pipe; con esta
+    // línea el tramo del problema se lee en el propio registro.
+    eprintln!("· cáscara: proceso arriba");
     let aplicacion = tauri::Builder::default()
         // Los comandos IPC de las páginas locales (asistente, territorios,
         // páginas de estado, novedades, credenciales y respaldo):
@@ -951,6 +961,11 @@ pub fn run() {
             comandos::sync_conflicto_resolver,
         ])
         .setup(|app| {
+            // El SEGUNDO latido: las ventanas de tauri.conf.json YA existen
+            // — en Windows eso incluye la inicialización COMPLETA de WebView2
+            // (la pieza que puede tardar o colgarse donde no hay escritorio
+            // real). Esta línea delimita el tramo en el registro.
+            eprintln!("· cáscara: ventana lista — armando el estado y el menú");
             // Estado del arranque ANTES de la conmutación inicial: sus hilos
             // guardan aquí su resultado y el cierre de la ventana lo consume.
             app.manage(EstadoArranque {
