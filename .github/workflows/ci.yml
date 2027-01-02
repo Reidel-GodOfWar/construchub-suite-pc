@@ -552,9 +552,22 @@ jobs:
       # build script de Tauri VALIDA las rutas al compilar y el paquete
       # existe únicamente tras el staging (los jobs rust/rust-windows
       # compilan la cáscara sin él, con la config base).
+      #
+      # La UNIDAD CORTA (X:): makensis/NSIS topa con el límite de 260
+      # caracteres de Windows al ABRIR los archivos del paquete — el
+      # staging ya APLANÓ el artefacto (ruta más larga 175, antes 294 con
+      # los hashes de pnpm) pero el workspace del runner (D:\a\…\construchub-
+      # suite-pc) se come casi todo el margen: mapear a X: deja el build
+      # holgado. El aplanado es del PRODUCTO (la máquina del usuario
+      # también instala); el subst es del RUNNER (el usuario instala en su
+      # propio LOCALAPPDATA, ya con margen).
+      - name: Mapear el workspace a una unidad corta (límite de 260 de NSIS)
+        run: |
+          if (Test-Path X:\) { subst X: /d }
+          subst X: $env:GITHUB_WORKSPACE
       - name: "Producir los instaladores (tauri build: NSIS español + MSI)"
         run: tauri build --config tauri.conf.paquete.json
-        working-directory: src-tauri
+        working-directory: X:\src-tauri
       - name: Prueba de instalación — instalación limpia con arranque real (criterio PC-F-F.1)
         run: node scripts/prueba-instalacion.mjs
       - name: Guardar los instaladores como artefactos del flujo

@@ -49,6 +49,7 @@ import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import {
   copyFileSync,
+  cpSync,
   existsSync,
   mkdirSync,
   readdirSync,
@@ -156,10 +157,82 @@ function tenderLaBase() {
   copiarArbol(join(RAIZ, 'sidecar'), join(PAQUETE, 'sidecar'))
   mkdirSync(join(PAQUETE, 'scripts'), { recursive: true })
   copyFileSync(join(RAIZ, 'scripts', 'pg-embebido.mjs'), join(PAQUETE, 'scripts', 'pg-embebido.mjs'))
+  // EL APLANADO (lección de la CI, pagada en vivo): el artefacto trae el
+  // almacén de pnpm con sus hashes de pares (.pnpm/@prisma+client@7.10.1_
+  // prism_… — 100+ caracteres) y Windows limita las rutas a 260: makensis
+  // no puede ABRIR el archivo más profundo (294 caracteres RELATIVOS) y la
+  // máquina del usuario instalaría contra el mismo límite. El staging
+  // DES-ENLAZA los symlinks de pnpm (dereference) y retira el .pnpm del
+  // paquete: cada paquete queda real y autosuficiente (Node resuelve por
+  // node_modules reales, y la suite CORRIÓ verificada desde el árbol
+  // aplanado: salud 200 + SIDECAR_LISTO contra un PG efímero) — la ruta
+  // más larga baja de 294 a ~191 y sobra margen para el %LOCALAPPDATA% del
+  // usuario.
   rmSync(join(PAQUETE, 'dist'), { recursive: true, force: true })
-  copiarArbol(artefacto, join(PAQUETE, 'dist', nombreArtefacto))
+  const destinoArtefacto = join(PAQUETE, 'dist', nombreArtefacto)
+  cpSync(artefacto, destinoArtefacto, { recursive: true, dereference: true })
+  const retiradas = retirarPnpm(join(PAQUETE, 'dist'))
+  // El contrato del aplanado: la forma del artefacto INTACTA (MANIFEST +
+  // server.js) y la ruta más larga con margen para la instalación.
+  if (!existsSync(join(destinoArtefacto, 'MANIFEST.json'))) {
+    console.error('✗ el aplanado perdió el MANIFEST.json del artefacto')
+    process.exit(1)
+  }
+  const rutaServidor = join(destinoArtefacto, 'standalone', 'apps', 'plataforma', 'server.js')
+  if (!existsSync(rutaServidor)) {
+    console.error('✗ el aplanado perdió el server.js del artefacto')
+    process.exit(1)
+  }
+  const masLarga = rutaMasLarga(join(PAQUETE, 'dist'))
+  if (masLarga.largo >= 240) {
+    console.error(`✗ tras el aplanado sigue habiendo una ruta de ${masLarga.largo} (tope 240):
+  ${masLarga.ruta}`)
+    process.exit(1)
+  }
   console.log(`  · suite.pin.json (pin ${pin.sha.slice(0, 12)}…), sidecar/, gobierno del clúster`)
-  console.log(`  · dist/${nombreArtefacto} (${mib(peso(artefacto))} MiB)`)
+  console.log(`  · dist/${nombreArtefacto} APLANADO (${retiradas} .pnpm retirados; ruta más larga ${masLarga.largo}, era 294) — ${mib(peso(destinoArtefacto))} MiB`)
+}
+
+/** Retira TODAS las carpetas .pnpm de un árbol ya des-enlazado: cada paquete
+ *  top-level quedó real y autosuficiente; .pnpm es la contabilidad de pnpm
+ *  (los originales de los symlinks) — sin los symlinks no hay quien la
+ *  lea. Devuelve cuántas retiró. */
+function retirarPnpm(raiz) {
+  let retiradas = 0
+  const visitar = (base) => {
+    for (const entrada of readdirSync(base, { withFileTypes: true })) {
+      if (!entrada.isDirectory()) continue
+      if (entrada.name === '.pnpm') {
+        rmSync(join(base, entrada.name), { recursive: true, force: true })
+        retiradas++
+      } else {
+        visitar(join(base, entrada.name))
+      }
+    }
+  }
+  visitar(raiz)
+  return retiradas
+}
+
+/** La ruta más larga de un árbol (la métrica del límite de 260 de Windows):
+ *  el paquete se instala bajo el %LOCALAPPDATA% del usuario (~60+20 chars),
+ *  así que el interior del paquete tiene que dejar MARGEN — el tope del
+ *  contrato es 240 RELATIVOS al paquete. */
+function rutaMasLarga(raiz) {
+  let largo = 0
+  let ruta = ''
+  const visitar = (base, prefijo) => {
+    for (const entrada of readdirSync(base, { withFileTypes: true })) {
+      const relativo = `${prefijo}${entrada.name}`
+      if (relativo.length > largo) {
+        largo = relativo.length
+        ruta = relativo
+      }
+      if (entrada.isDirectory()) visitar(join(base, entrada.name), `${relativo}/`)
+    }
+  }
+  visitar(raiz, '')
+  return { largo, ruta }
 }
 
 // ---------- 2. el kit de migraciones -------------------------------------------

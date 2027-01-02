@@ -24,8 +24,12 @@ refleja en la vista «Novedades» de la app (directriz 5 de AGENTS.md).
     el **PG embebido RECORTADO** (`share/locale` fuera: 77,3 MiB contra
     los 100,3 de B.3 — la decisión pendiente ejecutada) + el **Node
     pineado** (`scripts/node.pin.json`: v26.15.1 win-x64, SHA-256 del
-    SHASUMS256.txt oficial). Medición de peso publicada (~463 MiB
-    lógicos) y verificación por contrato (`--verificar`).
+    SHASUMS256.txt oficial). El artefacto viaja APLANADO (hallazgo de la
+    CI: los hashes de pnpm ponían la ruta más profunda en 294 caracteres y
+    Windows limita a 260 — el staging des-enlaza y retira el `.pnpm`: 294 →
+    175, el paquete adelgaza a ~404 MiB y la suite corrió VERIFICADA desde
+    el árbol aplanado). Medición de peso publicada y verificación por
+    contrato (`--verificar`).
   - **EL CABLEADO DEL CLÚSTER EMBEBIDO** (el pendiente de D.1/F.1, en la
     cáscara): antes de cada arranque local con paquete, `asegurar_cluster
     _embebido` corre el gobierno del clúster (idempotente: initdb la
