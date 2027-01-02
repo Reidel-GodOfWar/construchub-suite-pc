@@ -587,9 +587,22 @@ jobs:
       - name: Asegurar el runtime de WebView2 (la imagen del runner no lo trae)
         shell: pwsh
         run: |
+          # La MISMA detección del instalador de Tauri (webview2.nsh): el
+          # valor «pv» de EdgeUpdate, HKLM primero y HKCU de respaldo (el
+          # bootstrapper puede instalar por usuario si no logra elevar).
           $guid = '{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
-          $clave = "HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\$guid"
-          $pv = (Get-ItemProperty -Path $clave -ErrorAction SilentlyContinue).'pv'
+          function Get-Webview2Pv {
+            # HKLM con WOW6432Node (vista 32-bit, como lee webview2.nsh en
+            # x64) y HKCU en la vista NATIVA (la plantilla no usa WOW6432Node
+            # en HKCU): espejo exacto de la detección del instalador.
+            foreach ($colmena in "HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\$guid",
+                                 "HKCU:\SOFTWARE\Microsoft\EdgeUpdate\Clients\$guid") {
+              $pv = (Get-ItemProperty -Path $colmena -ErrorAction SilentlyContinue).'pv'
+              if ($pv) { return $pv }
+            }
+            return $null
+          }
+          $pv = Get-Webview2Pv
           if ($pv) {
             Write-Host "runtime de WebView2 ya presente: $pv"
           } else {
@@ -597,7 +610,7 @@ jobs:
             $descarga = "$env:TEMP\MicrosoftEdgeWebview2Setup.exe"
             Invoke-WebRequest -Uri 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $descarga
             Start-Process -FilePath $descarga -ArgumentList '/silent','/install' -Wait
-            $pv = (Get-ItemProperty -Path $clave -ErrorAction SilentlyContinue).'pv'
+            $pv = Get-Webview2Pv
             if (-not $pv) { throw 'el runtime de WebView2 no quedó instalado' }
             Write-Host "runtime de WebView2 instalado: $pv"
           }

@@ -159,12 +159,18 @@ function estadoInstalacion() {
  * usuario real lo tiene de fábrica — ver el comentario del paso en ci.yml).
  */
 function webview2Presente() {
-  const consulta = spawnSync(
-    'reg',
-    ['query', 'HKLM\\SOFTWARE\\WOW6432Node\\Microsoft\\EdgeUpdate\\Clients\\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}', '/v', 'pv'],
-    { encoding: 'utf8' },
-  )
-  return /REG_SZ\s+(\S+)/.exec(String(consulta.stdout || ''))?.[1] ?? null
+  // Espejo EXACTO de la detección: HKLM en la vista 32-bit (WOW6432Node,
+  // como la lee webview2.nsh en x64) y HKCU en la vista nativa.
+  const consultas = [
+    ['HKLM\\SOFTWARE\\WOW6432Node\\Microsoft\\EdgeUpdate\\Clients\\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'],
+    ['HKCU\\SOFTWARE\\Microsoft\\EdgeUpdate\\Clients\\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'],
+  ]
+  for (const [clave] of consultas) {
+    const consulta = spawnSync('reg', ['query', clave, '/v', 'pv'], { encoding: 'utf8' })
+    const pv = /REG_SZ\s+(\S+)/.exec(String(consulta.stdout || ''))?.[1]
+    if (pv) return pv
+  }
+  return null
 }
 
 /** ¿Un proceso con ese nombre de imagen vive? (tasklist, el reporte del SO) */
