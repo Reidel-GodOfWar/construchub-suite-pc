@@ -920,7 +920,64 @@ fn armar_vigia_muerte(manejador: AppHandle, cancelacion: Cancelacion, territorio
 // Tauri 2 para que esta misma función sirva de entrada si algún día se
 // compila para móvil; en el escritorio de Windows es inerte.
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
+/// Redirige el stderr del proceso a `<config>/arranque.log` cuando NO hay
+/// consola de verdad (PC-F-F.1). Solo release: en debug la consola de
+/// `cargo tauri dev` es la herramienta de las sesiones de trabajo y no se
+/// toca. La regla es por TIPO de handle, no por presencia: quien lance el
+/// release desde una terminal ve su consola (FILE_TYPE_CHAR se respeta);
+/// el Explorador (handle nulo) y los pipes de la CI (FILE_TYPE_PIPE) van
+/// al archivo — el registro de la sesión SIEMPRE tiene dónde vivir. El
+/// archivo se TRUNCA por sesión: arranque.log ES la sesión corriente (la
+/// invariante de la prueba de instalación y de soporte — leerlo es leer
+/// ESTA sesión; la retención entre sesiones es asunto de F.3/G).
+#[cfg(all(windows, not(debug_assertions)))]
+fn redirigir_registro_a_archivo() {
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::Foundation::HANDLE;
+    use windows_sys::Win32::Storage::FileSystem::{GetFileType, FILE_TYPE_CHAR};
+    use windows_sys::Win32::System::Console::{GetStdHandle, SetStdHandle, STD_ERROR_HANDLE};
+
+    // ¿El stderr actual es una consola de verdad? Un handle nulo (lanzamiento
+    // desde el Explorador) o un pipe (la CI) no lo son — van al archivo.
+    let actual = unsafe { GetStdHandle(STD_ERROR_HANDLE) };
+    if actual != 0 && unsafe { GetFileType(actual) } == FILE_TYPE_CHAR {
+        return; // terminal visible: el registro vive donde el usuario lo ve
+    }
+    // El archivo de la sesión en el directorio de configuración del usuario
+    // (el MISMO de perfiles.json — ADR-0003). Cualquier fallo aquí JAMÁS
+    // cuesta el arranque: sin archivo se sigue con el canal que hubiera.
+    let Ok(dir_config) = construchub_orquestacion::perfiles::directorio_config() else {
+        return;
+    };
+    let Ok(archivo) = std::fs::OpenOptions::new()
+        .create(true)
+        .write(true)
+        .truncate(true)
+        .open(dir_config.join("arranque.log"))
+    else {
+        return;
+    };
+    // El handle del archivo pasa a ser el stderr del PROCESO: el std lee el
+    // handle estándar en cada escritura, así que todo eprintln! posterior
+    // (y los panics — incluido el del .expect de build) aterriza en el
+    // archivo. El File se olvida A PROPÓSITO: el handle es del proceso
+    // hasta el final; olvidarlo solo si SetStdHandle triunfó (si falla, el
+    // File cae y cierra limpio, y el stderr queda como estaba).
+    let cambio = unsafe { SetStdHandle(STD_ERROR_HANDLE, archivo.as_raw_handle() as HANDLE) };
+    if cambio != 0 {
+        std::mem::forget(archivo);
+    }
+}
+
 pub fn run() {
+    // EL REGISTRO DE LA SESIÓN (PC-F-F.1): en release, si stderr no es una
+    // consola de verdad (usuario desde el Explorador, prueba de instalación
+    // de la CI), la sesión escribe su registro a <config>/arranque.log —
+    // el binario es subsistema GUI: su stderr NO existe para quien no tenga
+    // terminal, y una sesión muda es indistinguible de una colgada (la
+    // lección de la corrida: app viva, ventana creada, CERO líneas al pipe).
+    #[cfg(all(windows, not(debug_assertions)))]
+    redirigir_registro_a_archivo();
     // EL PRIMER LATIDO del proceso (PC-F-F.1): separa «el proceso vive y su
     // registro llega» de «la ventana no llegó a crearse» — en la prueba de
     // instalación de la CI, una cáscara MUDA colgada en la inicialización

@@ -393,8 +393,13 @@ function primerArranque({ exeApp }, marcador) {
 
   // La app con su registro capturado: la cáscara habla por stderr (sus «· …»
   // y «✗ …» son la evidencia de la cadena: clúster → migraciones → semilla →
-  // sidecar → SIDECAR_LISTO → WebView).
+  // sidecar → SIDECAR_LISTO → WebView). En RELEASE sin consola (el caso del
+  // binario instalado), el registro vive en <config>/arranque.log (la
+  // redirección de la cáscara — ver redirigir_registro_a_archivo): el
+  // binario GUI escribe sus pipes a un agujero negro. La prueba lee AMBOS
+  // canales — el que hable.
   const registro = []
+  const rutaArranqueLog = join(dirConfigApp(), 'arranque.log')
   const proceso = spawn(exeApp, [], { stdio: ['ignore', 'pipe', 'pipe'] })
   const añadir = (flujo) => flujo.on('data', (datos) => {
     const texto = String(datos)
@@ -403,7 +408,16 @@ function primerArranque({ exeApp }, marcador) {
   })
   añadir(proceso.stdout)
   añadir(proceso.stderr)
-  const todoElRegistro = () => registro.join('')
+  const todoElRegistro = () => {
+    let texto = registro.join('')
+    try {
+      if (existsSync(rutaArranqueLog)) texto += `\n${readFileSync(rutaArranqueLog, 'utf8')}`
+    } catch {
+      // el archivo nace en cualquier instante — una lectura fallida es solo
+      // un instante sin registro, no un fallo
+    }
+    return texto
+  }
 
   // El marcador de éxito (por parámetro: credenciales el primer arranque de
   // un territorio vacío, la suite el segundo — ver los constantes arriba).

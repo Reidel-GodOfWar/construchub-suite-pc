@@ -77,6 +77,15 @@ refleja en la vista «Novedades» de la app (directriz 5 de AGENTS.md).
     YA, con volcado de procesos), informe de progreso del directorio cada
     20 s y volcado de `tasklist` al vencer cualquier tope — un paso vencido
     dice QUÉ seguía vivo, no solo «no llegó».
+  - **EL REGISTRO DE LA SESIÓN** (`arranque.log`): el binario de release
+    es subsistema GUI — su stderr no llega ni a los pipes de la CI ni a
+    un usuario que lance desde el Explorador (la app VIVA, con su
+    ventana creada, escribió CERO líneas al pipe en las corridas). En
+    release sin consola de verdad, la cáscara redirige el registro de la
+    sesión a `<config>/arranque.log` (POR TIPO de handle: una terminal
+    visible se respeta; truncado por sesión) — todo `eprintln!` y los
+    panics aterrizan allí, y soporte puede pedirle el archivo a
+    cualquier usuario. La prueba de instalación lee AMBOS canales.
   - **`pg-embebido.mjs`** con DOS piezas de producto: `--arrancar`
     **idempotente contra el clúster residente** y el sobre-ride de espejo
     `CONSTRUHUB_PG_JAR_URL` (el SHA-256 del pin se verifica igual). CI:
